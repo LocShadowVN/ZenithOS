@@ -15,7 +15,7 @@ bootmodes=(
 arch="x86_64"
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"
-airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '4' '-b' '1M' '-processors' '0')
+airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '4' '-b' '1M')
 bootstrap_tarball_compression=('zstd' '-c' '-T0' '--auto-threads=logical' '-6')
 file_permissions=(
   ["/etc/sudoers.d/10-zenith-live"]="0:0:440"
