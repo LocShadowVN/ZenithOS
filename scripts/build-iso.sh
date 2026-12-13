@@ -71,11 +71,11 @@ EOF
         pacman -Syw --noconfirm --nodeps --nodeps --cachedir /workspace/pkg-out linux-cachyos-bore linux-cachyos-bore-headers
       fi
 
-      rm -rf /workspace/iso/airootfs/opt/zenith-repo /opt/zenith-repo
+      rm -rf /workspace/iso/airootfs/opt/zenith-repo /opt/zenith-repo /workspace/pkg-out/*.sig
       install -d /workspace/iso/airootfs/opt/zenith-repo
-      cp -f /workspace/pkg-out/*.pkg.tar.* /workspace/iso/airootfs/opt/zenith-repo/
+      cp -f /workspace/pkg-out/*.pkg.tar.zst /workspace/iso/airootfs/opt/zenith-repo/
       repo-add /workspace/iso/airootfs/opt/zenith-repo/zenith-local.db.tar.gz \
-        /workspace/iso/airootfs/opt/zenith-repo/*.pkg.tar.*
+        /workspace/iso/airootfs/opt/zenith-repo/*.pkg.tar.zst
       ln -sfn /workspace/iso/airootfs/opt/zenith-repo /opt/zenith-repo
 
       rm -rf /workspace/work
