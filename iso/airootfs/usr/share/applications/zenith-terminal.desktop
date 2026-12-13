@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal (Ghostty)
+GenericName=Terminal Emulator
+Comment=Ghostty GPU Terminal with automatic KDE Konsole fallback
+Exec=zenith-terminal
+Icon=utilities-terminal
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=terminal;shell;ghostty;konsole;

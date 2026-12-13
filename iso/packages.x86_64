@@ -6,8 +6,17 @@ base
 archlinux-keyring
 arch-install-scripts
 linux-cachyos-bore
-linux-cachyos-bore-headers
-linux-firmware
+# Split x86-64 desktop/laptop firmware (omits ~408 MB ARM/datacenter qcom/mellanox/marvell blobs)
+linux-firmware-amdgpu
+linux-firmware-radeon
+linux-firmware-intel
+linux-firmware-nvidia
+linux-firmware-realtek
+linux-firmware-broadcom
+linux-firmware-atheros
+linux-firmware-mediatek
+linux-firmware-cirrus
+linux-firmware-other
 sof-firmware
 wireless-regdb
 amd-ucode
@@ -67,20 +76,21 @@ breeze-gtk
 kvantum
 dolphin
 konsole
-kate
 ark
 spectacle
-gwenview
 kdialog
 xdg-desktop-portal
 xdg-desktop-portal-kde
 plymouth
 noto-fonts
-noto-fonts-cjk
 noto-fonts-emoji
 ttf-dejavu
 ttf-jetbrains-mono-nerd
 inter-font
+
+# Default Apps: Brave Browser + Ghostty Terminal (with Konsole auto-fallback)
+brave-bin
+ghostty
 
 # GPU, Wayland & QEMU Software/Hardware Vulkan Acceleration
 mesa
@@ -91,18 +101,15 @@ vulkan-virtio
 vulkan-swrast
 egl-wayland
 
-# CachyOS-Class Performance, Gaming & Hybrid Rust Userland
+# CachyOS-Class Performance & Hybrid Rust Userland
 scx-scheds
 ananicy-cpp
+cachyos-ananicy-rules
 irqbalance
-gamemode
-mangohud
-gamescope
 fastfetch
 sudo-rs
 ntpd-rs
 uutils-coreutils
-alacritty
 eza
 bat
 ripgrep

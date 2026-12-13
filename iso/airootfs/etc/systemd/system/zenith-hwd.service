@@ -8,7 +8,7 @@ ExecStart=/usr/bin/zenith-hwd daemon --profile balanced --interval-secs 30
 Restart=on-failure
 RestartSec=5
 ProtectSystem=strict
-ReadWritePaths=/etc/sysctl.d /etc/systemd /etc/udev/rules.d /sys/devices/system/cpu
+ReadWritePaths=/etc/sysctl.d /etc/tmpfiles.d /etc/systemd /etc/udev/rules.d -/sys/devices/system/cpu -/sys/kernel/mm/transparent_hugepage
 
 [Install]
 WantedBy=multi-user.target

@@ -1,7 +1,9 @@
 [Unit]
 Description=ZenithOS Aya eBPF LSM Verifier & Live Security Guard
+Requires=sys-fs-bpf.mount
 After=sys-fs-bpf.mount local-fs.target
 ConditionPathExists=/sys/kernel/btf/vmlinux
+ConditionPathExists=/usr/lib/zenith/ebpf/zenith-ebpf-lsm
 
 [Service]
 Type=oneshot
@@ -9,7 +11,7 @@ RemainAfterExit=yes
 ExecStart=/usr/bin/zenith-ebpf-guard audit
 ExecStart=/usr/bin/zenith-ebpf-guard attach --dry-run false
 ExecStop=/usr/bin/zenith-ebpf-guard detach --dry-run false
-CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_ADMIN
+CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_ADMIN CAP_SYS_RESOURCE CAP_DAC_OVERRIDE
 ProtectHome=true
 
 [Install]

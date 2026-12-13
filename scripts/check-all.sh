@@ -8,9 +8,10 @@ cd "${ROOT_DIR}"
 echo "[1/4] Checking shell scripts, PKGBUILDs, and GPL-3.0 license..."
 test -f LICENSE && grep -q "GNU GENERAL PUBLIC LICENSE" LICENSE
 bash -n scripts/build-iso.sh scripts/test-qemu.sh scripts/smoke-test-qemu.sh scripts/check-all.sh
-bash -n iso/profiledef.sh iso/airootfs/usr/local/bin/zenith-rust-userland-check iso/airootfs/usr/local/bin/zenith-live-init iso/airootfs/usr/local/bin/zenith-plasma-probe
+bash -n iso/profiledef.sh iso/airootfs/usr/local/bin/zenith-rust-userland-check iso/airootfs/usr/local/bin/zenith-live-init iso/airootfs/usr/local/bin/zenith-plasma-probe iso/airootfs/usr/local/bin/zenith-terminal
 test -L iso/airootfs/etc/systemd/system/display-manager.service
 test -L iso/airootfs/etc/systemd/system/default.target
+test -L iso/airootfs/etc/systemd/system/systemd-loop@.service
 test -L iso/airootfs/etc/systemd/system/multi-user.target.wants/zenith-scx.service
 test -L iso/airootfs/etc/systemd/system/multi-user.target.wants/ananicy-cpp.service
 test -L iso/airootfs/etc/systemd/system/multi-user.target.wants/irqbalance.service
@@ -29,6 +30,8 @@ for svg in [
     "assets/logo/zenithos-icon.svg",
     "assets/logo/zenithos-wordmark.svg",
     "iso/airootfs/usr/share/pixmaps/zenithos-logo.svg",
+    "iso/airootfs/usr/share/icons/hicolor/scalable/apps/zenithos.svg",
+    "iso/airootfs/usr/share/icons/hicolor/scalable/apps/distributor-logo-zenithos.svg",
     "iso/airootfs/usr/share/wallpapers/ZenithObsidian/contents/images/3840x2160.svg",
     "iso/airootfs/usr/share/Kvantum/ZenithObsidian/ZenithObsidian.svg",
     "iso/airootfs/usr/share/polkit-1/actions/org.zenithos.policy",

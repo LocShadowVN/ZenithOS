@@ -49,6 +49,7 @@ impl IsolationReport {
         let bpf_lsm = fs::read_to_string("/sys/kernel/security/lsm")
             .map(|s| s.split(',').any(|m| m.trim() == "bpf"))
             .unwrap_or(false);
+        let pinned_lsm_links = count_pinned_lsm_links(Path::new("/sys/fs/bpf/zenith"));
         let sudo_rs =
             Path::new("/usr/bin/sudo-rs").exists() || Path::new("/usr/lib/zenith/sudo-rs").exists();
         let uutils_guarded = Path::new("/usr/lib/zenith/uutils").exists()
@@ -127,7 +128,11 @@ impl IsolationReport {
                 ring: "Ring 0 (Verified Sandbox)".into(),
                 active: bpf_lsm,
                 weight: 15,
-                detail: if bpf_lsm {
+                detail: if bpf_lsm && pinned_lsm_links > 0 {
+                    format!(
+                        "BPF LSM active ({pinned_lsm_links} Aya hooks pinned in /sys/fs/bpf/zenith)"
+                    )
+                } else if bpf_lsm {
                     "BPF LSM active in /sys/kernel/security/lsm".into()
                 } else {
                     "BPF LSM not in kernel lsm= boot parameter".into()
@@ -182,9 +187,28 @@ pub fn compute_score(layers: &[IsolationLayer]) -> u8 {
     ((active_weight * 100) / total_weight) as u8
 }
 
+fn count_pinned_lsm_links(pin_dir: &Path) -> usize {
+    let Ok(entries) = fs::read_dir(pin_dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("link_"))
+        .count()
+}
+
 fn detect_config_rust(kernel_release: &str) -> bool {
     let boot_cfg = format!("/boot/config-{kernel_release}");
     if let Ok(content) = fs::read_to_string(&boot_cfg) {
+        return content.lines().any(|l| l.trim() == "CONFIG_RUST=y");
+    }
+    if Path::new("/proc/config.gz").exists()
+        && let Ok(out) = std::process::Command::new("gzip")
+            .args(["-dc", "/proc/config.gz"])
+            .output()
+        && out.status.success()
+    {
+        let content = String::from_utf8_lossy(&out.stdout);
         return content.lines().any(|l| l.trim() == "CONFIG_RUST=y");
     }
     Path::new("/sys/module/zenith_guard").exists() || Path::new("/dev/zenith_guard").exists()

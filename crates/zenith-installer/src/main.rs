@@ -194,11 +194,12 @@ fn run_gui(hw: HardwareProfile, cli: Cli) -> Result<()> {
     ui.set_luks_passphrase(cli.luks_passphrase.into());
     ui.set_enable_secure_boot(cli.secure_boot);
     ui.set_dry_run_mode(cli.dry_run);
-    // Keep BORE + Rust kernel enabled whenever either linux-zenith or linux-cachyos-bore is bundled.
+    // Keep BORE + Rust kernel enabled whenever linux-zenith, bundled cachyos-bore, or [cachyos] repo is available.
     let local_repo = std::path::Path::new("/opt/zenith-repo");
     if local_repo.exists()
         && !plan::local_repo_has_package(local_repo, "linux-zenith-")
         && !plan::local_repo_has_package(local_repo, "linux-cachyos-bore-")
+        && !plan::cachyos_repo_configured(std::path::Path::new("/etc/pacman.conf"))
     {
         ui.set_enable_rust_kernel(false);
     }

@@ -8,6 +8,7 @@ description = "ZenithOS pure-Rust eBPF LSM policy compiler, ELF verifier & isola
 [dependencies]
 zenith-ebpf-common = { path = "../zenith-ebpf-common" }
 anyhow.workspace = true
+aya = "0.13"
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true

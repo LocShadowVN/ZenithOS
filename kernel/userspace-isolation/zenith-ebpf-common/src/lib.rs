@@ -185,6 +185,9 @@ pub fn matches_protected_prefix(candidate: &[u8], prefix: &ProtectedPrefix) -> b
     if plen == 1 && prefix.bytes[0] == b'/' {
         return true;
     }
+    if plen >= MAX_PREFIX_LEN {
+        return false;
+    }
     candidate[plen] == b'/'
 }
 

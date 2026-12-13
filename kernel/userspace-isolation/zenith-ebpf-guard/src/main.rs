@@ -8,6 +8,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use aya::maps::Array as BpfArray;
+use aya::programs::{Lsm, links::FdLink};
+use aya::{Btf, Ebpf};
 use clap::{Parser, Subcommand};
 use serde::{Deserialize, Serialize};
 use zenith_ebpf_common::{
@@ -20,6 +23,25 @@ const ELF_MAGIC: [u8; 4] = [0x7f, b'E', b'L', b'F'];
 const ELFCLASS64: u8 = 2;
 const ELFDATA2LSB: u8 = 1;
 const EM_BPF: u16 = 247;
+
+/// ABI-exact 16-byte `PolicyConfig` wrapper implementing `aya::Pod`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct RawPolicyConfig([u8; 16]);
+unsafe impl aya::Pod for RawPolicyConfig {}
+
+/// ABI-exact 80-byte `ProtectedPrefix` wrapper implementing `aya::Pod`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct RawProtectedPrefix([u8; 80]);
+unsafe impl aya::Pod for RawProtectedPrefix {}
+
+const LSM_HOOK_MAPPINGS: &[(&str, &str)] = &[
+    ("zenith_path_truncate", "path_truncate"),
+    ("zenith_path_unlink", "path_unlink"),
+    ("zenith_path_rmdir", "path_rmdir"),
+    ("zenith_kernel_module_request", "kernel_module_request"),
+];
 
 #[derive(Debug, Parser)]
 #[command(
@@ -423,7 +445,17 @@ pub struct VerifierCapabilities {
 impl VerifierCapabilities {
     pub fn probe() -> Self {
         let btf_vmlinux = Path::new("/sys/kernel/btf/vmlinux").exists();
-        let bpf_fs_mounted = Path::new("/sys/fs/bpf").exists();
+        let bpf_fs_mounted = fs::read_to_string("/proc/mounts")
+            .map(|m| {
+                m.lines().any(|line| {
+                    let mut parts = line.split_whitespace();
+                    let _dev = parts.next();
+                    let mnt = parts.next();
+                    let fstype = parts.next();
+                    mnt == Some("/sys/fs/bpf") && fstype == Some("bpf")
+                })
+            })
+            .unwrap_or(false);
         let bpf_lsm_enabled = fs::read_to_string("/sys/kernel/security/lsm")
             .map(|s| s.split(',').any(|m| m.trim() == "bpf"))
             .unwrap_or(false);
@@ -600,21 +632,78 @@ fn main() -> Result<()> {
             }
             fs::create_dir_all(&pin_dir)?;
 
-            for args in &cmds {
-                let status = std::process::Command::new("bpftool")
-                    .args(args)
-                    .status()
-                    .context("failed to execute `bpftool` (install Arch `bpf` package)")?;
-                if !status.success() {
-                    bail!(
-                        "bpftool {:?} failed with {status}",
-                        &args[..args.len().min(4)]
-                    );
+            let mut ebpf = Ebpf::load_file(&elf)
+                .with_context(|| format!("Aya failed to load eBPF ELF {}", elf.display()))?;
+            let btf = Btf::from_sys_fs()
+                .context("failed to load kernel BTF from /sys/kernel/btf/vmlinux")?;
+
+            // Populate POLICY_CONFIG and PROTECTED_PREFIXES BPF maps directly via pure-Rust Aya
+            {
+                let cfg_map = ebpf
+                    .map_mut("POLICY_CONFIG")
+                    .context("missing POLICY_CONFIG map in eBPF ELF")?;
+                let mut cfg_arr: BpfArray<_, RawPolicyConfig> = BpfArray::try_from(cfg_map)?;
+                cfg_arr.set(
+                    0,
+                    RawPolicyConfig(encode_policy_config_bytes(&compiled.config)),
+                    0,
+                )?;
+            }
+            {
+                let pref_map = ebpf
+                    .map_mut("PROTECTED_PREFIXES")
+                    .context("missing PROTECTED_PREFIXES map in eBPF ELF")?;
+                let mut pref_arr: BpfArray<_, RawProtectedPrefix> = BpfArray::try_from(pref_map)?;
+                for (idx, prefix) in compiled.prefixes.iter().enumerate() {
+                    pref_arr.set(
+                        idx as u32,
+                        RawProtectedPrefix(encode_protected_prefix_bytes(prefix)),
+                        0,
+                    )?;
                 }
             }
+
+            // Pin maps into bpffs so policy & audit state persist after oneshot exit
+            for map_name in ["POLICY_CONFIG", "PROTECTED_PREFIXES", "AUDIT_EVENTS"] {
+                if let Some(map) = ebpf.map(map_name) {
+                    map.pin(pin_dir.join(map_name))
+                        .with_context(|| format!("failed to pin BPF map `{map_name}`"))?;
+                }
+            }
+
+            // Load, attach, and pin each LSM hook supported by the running kernel's verifier
+            let mut attached_hooks = Vec::new();
+            for (prog_name, hook_name) in LSM_HOOK_MAPPINGS {
+                if let Some(prog) = ebpf.program_mut(prog_name) {
+                    let lsm: &mut Lsm = prog
+                        .try_into()
+                        .with_context(|| format!("program `{prog_name}` is not an LSM program"))?;
+                    match lsm.load(hook_name, &btf).and_then(|()| lsm.attach()) {
+                        Ok(link_id) => {
+                            let link = lsm.take_link(link_id)?;
+                            let fd_link: FdLink = link.into();
+                            fd_link
+                                .pin(pin_dir.join(format!("link_{hook_name}")))
+                                .with_context(|| format!("failed to pin LSM link `{hook_name}`"))?;
+                            attached_hooks.push(*hook_name);
+                        }
+                        Err(err) => {
+                            eprintln!(
+                                "[zenith-ebpf-guard] notice: hook `{hook_name}` skipped by kernel verifier ({err:#})"
+                            );
+                        }
+                    }
+                }
+            }
+
+            if attached_hooks.is_empty() {
+                bail!("no eBPF LSM hooks could be attached to the running kernel");
+            }
+
             println!(
-                "[zenith-ebpf-guard] attached {} LSM hooks & populated {} protected prefixes in {}",
-                info.lsm_sections.len(),
+                "[zenith-ebpf-guard] attached {} pure-Rust Aya LSM hooks ({}) & populated {} protected prefixes in {}",
+                attached_hooks.len(),
+                attached_hooks.join(", "),
                 compiled.prefixes.len(),
                 pin_dir.display()
             );

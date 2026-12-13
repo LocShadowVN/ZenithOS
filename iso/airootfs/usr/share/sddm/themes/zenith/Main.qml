@@ -9,7 +9,7 @@ Rectangle {
     id: root
     width: 1920
     height: 1080
-    color: "#0F1117"
+    color: "#07090F"
 
     property int selectedSession: sessionModel.lastIndex
     property string errorMessage: ""
@@ -24,7 +24,7 @@ Rectangle {
 
     Rectangle {
         anchors.fill: parent
-        color: "#0F1117"
+        color: "#07090F"
         opacity: 0.35
     }
 
@@ -94,7 +94,7 @@ Rectangle {
             Text {
                 Layout.alignment: Qt.AlignHCenter
                 text: "ZENITH OS"
-                color: "#E85D2A"
+                color: "#EA580C"
                 font.family: config.font || "Inter"
                 font.pixelSize: 20
                 font.weight: Font.ExtraBold
@@ -147,7 +147,7 @@ Rectangle {
                     radius: 10
                     color: "#1E2534"
                     border.width: 1
-                    border.color: passwordInput.activeFocus ? "#E85D2A" : "#2A3347"
+                    border.color: passwordInput.activeFocus ? "#EA580C" : "#2A3347"
                 }
                 Keys.onReturnPressed: sddm.login(userInput.text, passwordInput.text, selectedSession)
             }
@@ -180,7 +180,7 @@ Rectangle {
                 }
                 background: Rectangle {
                     radius: 10
-                    color: parent.hovered ? "#F26B3A" : "#E85D2A"
+                    color: parent.hovered ? "#F97316" : "#EA580C"
                 }
             }
 

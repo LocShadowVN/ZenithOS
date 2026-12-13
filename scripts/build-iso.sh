@@ -50,25 +50,18 @@ build_via_container() {
         pacman -S --noconfirm --needed bc rust-bindgen clang cpio libelf lld llvm openssl pahole perl python rust-src xxhash xz zstd
         su - builder -c "cd /workspace/kernel/linux-zenith && makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/pkg-out/"
         rm -f /workspace/iso/airootfs/etc/mkinitcpio.d/linux.preset /workspace/iso/airootfs/etc/mkinitcpio.d/linux-cachyos-bore.preset
-        sed -i "s/^linux-cachyos-bore-headers$/linux-zenith-headers/; s/^linux-cachyos-bore$/linux-zenith/" /workspace/iso/packages.x86_64
+        sed -i "s/^linux-cachyos-bore$/linux-zenith/" /workspace/iso/packages.x86_64
         sed -i "s/vmlinuz-linux-cachyos-bore/vmlinuz-linux-zenith/g; s/initramfs-linux-cachyos-bore.img/initramfs-linux-zenith.img/g" \
           /workspace/iso/efiboot/loader/entries/01-zenith-x86_64-linux.conf \
           /workspace/iso/syslinux/syslinux.cfg
       elif [[ "${KERNEL_MODE}" == "stock-arch" ]]; then
         rm -f /workspace/iso/airootfs/etc/mkinitcpio.d/linux-zenith.preset /workspace/iso/airootfs/etc/mkinitcpio.d/linux-cachyos-bore.preset
-        sed -i "/^linux-cachyos-bore-headers$/d; s/^linux-cachyos-bore$/linux/" /workspace/iso/packages.x86_64
+        sed -i "s/^linux-cachyos-bore$/linux/" /workspace/iso/packages.x86_64
         sed -i "s/vmlinuz-linux-cachyos-bore/vmlinuz-linux/g; s/initramfs-linux-cachyos-bore.img/initramfs-linux.img/g" \
           /workspace/iso/efiboot/loader/entries/01-zenith-x86_64-linux.conf \
           /workspace/iso/syslinux/syslinux.cfg
       else
         rm -f /workspace/iso/airootfs/etc/mkinitcpio.d/linux.preset /workspace/iso/airootfs/etc/mkinitcpio.d/linux-zenith.preset
-        cat >> /etc/pacman.conf <<EOF
-
-[cachyos]
-SigLevel = Optional TrustAll
-Server = https://mirror.cachyos.org/repo/\$arch/\$repo
-EOF
-        pacman -Syw --noconfirm --nodeps --nodeps --cachedir /workspace/pkg-out linux-cachyos-bore linux-cachyos-bore-headers
       fi
 
       rm -rf /workspace/iso/airootfs/opt/zenith-repo /opt/zenith-repo /workspace/pkg-out/*.sig

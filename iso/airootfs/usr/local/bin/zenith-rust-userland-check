@@ -18,7 +18,7 @@ usage() {
 
 status() {
   echo "=== ZenithOS Pragmatic Rust Userland Audit ==="
-  for bin in sudo-rs ntpd-rs paru eza bat rg fd zoxide starship alacritty uutils-coreutils; do
+  for bin in sudo-rs ntpd-rs paru eza bat rg fd zoxide starship ghostty uutils-coreutils; do
     if command -v "$bin" >/dev/null 2>&1; then
       printf "  [OK] %-18s -> %s\n" "$bin" "$(command -v "$bin")"
     else

@@ -1,0 +1,32 @@
+# ZenithOS Swiss-Obsidian Ghostty Terminal Configuration
+font-family = JetBrainsMono Nerd Font
+font-size = 11
+theme = dark
+
+background = 0a0d14
+foreground = e2e8f0
+cursor-color = ea580c
+selection-background = 1e293b
+selection-foreground = f8fafc
+
+palette = 0=#0f172a
+palette = 1=#ef4444
+palette = 2=#22c55e
+palette = 3=#f59e0b
+palette = 4=#38bdf8
+palette = 5=#818cf8
+palette = 6=#22d3ee
+palette = 7=#cbd5e1
+palette = 8=#475569
+palette = 9=#f87171
+palette = 10=#4ade80
+palette = 11=#fbbf24
+palette = 12=#60a5fa
+palette = 13=#a5b4fc
+palette = 14=#67e8f9
+palette = 15=#f8fafc
+
+window-padding-x = 12
+window-padding-y = 10
+background-opacity = 0.94
+confirm-close-surface = false

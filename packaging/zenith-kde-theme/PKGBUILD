@@ -15,7 +15,8 @@ depends=(
 optdepends=(
   'inter-font: primary UI typeface'
   'ttf-jetbrains-mono-nerd: terminal & telemetry monospace font'
-  'alacritty: GPU-accelerated Rust terminal'
+  'ghostty: GPU-accelerated terminal with Konsole auto-fallback'
+  'brave-bin: default privacy-focused web browser'
   'starship: Rust shell prompt'
 )
 
@@ -70,7 +71,8 @@ package() {
   install -Dm644 "${ai}/etc/skel/.config/kwinrc" "${pkgdir}/etc/skel/.config/kwinrc"
   install -Dm644 "${ai}/etc/skel/.config/plasmarc" "${pkgdir}/etc/skel/.config/plasmarc"
   install -Dm644 "${ai}/etc/skel/.config/Kvantum/kvantum.kvconfig" "${pkgdir}/etc/skel/.config/Kvantum/kvantum.kvconfig"
-  install -Dm644 "${ai}/etc/skel/.config/alacritty/alacritty.toml" "${pkgdir}/etc/skel/.config/alacritty/alacritty.toml"
+  install -Dm644 "${ai}/etc/skel/.config/ghostty/config" "${pkgdir}/etc/skel/.config/ghostty/config"
+  install -Dm644 "${ai}/etc/skel/.config/mimeapps.list" "${pkgdir}/etc/skel/.config/mimeapps.list"
   install -Dm644 "${ai}/etc/skel/.config/starship.toml" "${pkgdir}/etc/skel/.config/starship.toml"
   install -Dm644 "${ai}/etc/skel/.bashrc" "${pkgdir}/etc/skel/.bashrc"
 }

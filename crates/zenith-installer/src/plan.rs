@@ -201,7 +201,8 @@ impl InstallPlan {
         let kernel_pkg = if cfg.enable_rust_kernel {
             if local_repo.exists()
                 && !local_repo_has_package(local_repo, "linux-zenith-")
-                && local_repo_has_package(local_repo, "linux-cachyos-bore-")
+                && (local_repo_has_package(local_repo, "linux-cachyos-bore-")
+                    || cachyos_repo_configured(Path::new("/etc/pacman.conf")))
             {
                 "linux-cachyos-bore"
             } else {
@@ -265,8 +266,11 @@ impl InstallPlan {
             "inter-font",
             "ttf-jetbrains-mono-nerd",
             "vulkan-swrast",
-            // CachyOS-class performance & Pragmatic Full-Rust Userland
+            // Default apps + CachyOS-class performance & Pragmatic Full-Rust Userland
+            "brave-bin",
+            "ghostty",
             "ananicy-cpp",
+            "cachyos-ananicy-rules",
             "irqbalance",
             "gamemode",
             "mangohud",
@@ -274,7 +278,6 @@ impl InstallPlan {
             "sudo",
             "sudo-rs",
             "ntpd-rs",
-            "alacritty",
             "eza",
             "bat",
             "ripgrep",
@@ -1093,6 +1096,12 @@ pub fn local_repo_has_package(repo_dir: &Path, pkg_prefix: &str) -> bool {
         let s = name.to_string_lossy();
         s.starts_with(pkg_prefix) && s.contains(".pkg.tar.")
     })
+}
+
+pub fn cachyos_repo_configured(pacman_conf_path: &Path) -> bool {
+    fs::read_to_string(pacman_conf_path)
+        .map(|s| s.lines().any(|line| line.trim().starts_with("[cachyos")))
+        .unwrap_or(false)
 }
 
 pub fn partition_paths(disk: &str) -> (String, String) {

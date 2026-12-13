@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# ZenithOS smart terminal launcher: launches Ghostty (GPU-accelerated) and
+# automatically falls back to KDE Konsole if Ghostty exits early or lacks OpenGL/Wayland support.
+set -uo pipefail
+
+if command -v ghostty >/dev/null 2>&1; then
+  start_ts=$(date +%s)
+  ghostty "$@"
+  rc=$?
+  end_ts=$(date +%s)
+  # Clean exit or ran for >= 3 seconds -> user closed Ghostty normally
+  if [[ ${rc} -eq 0 || $((end_ts - start_ts)) -ge 3 ]]; then
+    exit "${rc}"
+  fi
+  logger -t zenith-terminal "Ghostty exited early (rc=${rc}); falling back to KDE Konsole." || true
+fi
+
+if command -v konsole >/dev/null 2>&1; then
+  exec konsole "$@"
+fi
+
+exec xterm "$@"

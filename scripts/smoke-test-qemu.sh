@@ -195,7 +195,7 @@ cleanup
 
 if [[ "${FOUND_PLASMA}" -eq 1 ]]; then
   echo "[smoke-test] PASS (FULL KDE PLASMA 6 UI VERIFIED): ZenithOS Desktop rendered cleanly in ${ELAPSED}s!"
-  grep -Ei "(ZENITH-PLASMA-UI-READY|ZENITH-LIVE-READY|Linux version)" "${LOG_FILE}" | head -n 12 || true
+  grep -Ei "(ZENITH-PLASMA-UI-READY|ZENITH-RING3-STATUS|ZENITH-LIVE-READY|\[FAILED\])" "${LOG_FILE}" | head -n 20 || true
   exit 0
 fi
 

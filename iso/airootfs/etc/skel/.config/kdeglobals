@@ -1,8 +1,8 @@
 [General]
 AccentColor=232,93,42
 ColorScheme=ZenithObsidian
-TerminalApplication=alacritty
-TerminalService=Alacritty.desktop
+TerminalApplication=zenith-terminal
+TerminalService=zenith-terminal.desktop
 font=Inter,10,-1,5,400,0,0,0,0,0
 fixed=JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0
 menuFont=Inter,10,-1,5,400,0,0,0,0,0
