@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-cache/kernel-pkg
-          key: linux-zenith-v2-${{ hashFiles('kernel/linux-zenith/**') }}
+          key: linux-zenith-7.3.8-v2-${{ hashFiles('kernel/linux-zenith/**') }}
 
       - name: Build Arch packages & [zenith] Pacman repository DB
         env:
@@ -76,7 +76,7 @@ jobs:
               chown -R builder:builder /workspace
 
               su - builder -c "cd /workspace && cargo build --workspace --release --locked"
-              su - builder -c "cd /workspace/packaging/zenith-core-tools && makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/site/repo/x86_64/"
+              su - builder -c "cd /workspace/packaging/zenith-core-tools && ZENITH_SKIP_CARGO_BUILD=1 makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/site/repo/x86_64/"
               su - builder -c "cd /workspace/packaging/zenith-kde-theme && makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/site/repo/x86_64/"
               su - builder -c "cd /workspace/packaging/zenith-mirrorlist && makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/site/repo/x86_64/"
               su - builder -c "cd /workspace/packaging/zenith-keyring && makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/site/repo/x86_64/"

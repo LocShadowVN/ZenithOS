@@ -1,5 +1,5 @@
-# ZenithOS CachyOS-Class Hybrid Rust Kernel Reference Fragment (Linux 6.18 LTS + BORE)
-# Applied programmatically via scripts/config in PKGBUILD on top of CachyOS 6.18 Arch config.
+# ZenithOS CachyOS-Class Hybrid Rust Kernel Reference Fragment (Linux 7.3 BORE)
+# Applied programmatically via scripts/config in PKGBUILD on top of CachyOS 7.3 BORE Arch config.
 
 # --- 1. CachyOS Sauce & BORE CPU Scheduler (2011+ x86-64-v2 universal default) ---
 CONFIG_CACHY=y

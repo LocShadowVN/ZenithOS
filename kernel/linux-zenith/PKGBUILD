@@ -1,9 +1,9 @@
 # Maintainer: ZenithOS Contributors
-# CachyOS 6.18 LTS + BORE Scheduler + Rust-for-Linux (CONFIG_RUST=y) + sched_ext + ublk + BPF LSM
+# CachyOS 7.3.8 BORE + Cachy Sauce + Rust-for-Linux (CONFIG_RUST=y) + sched_ext + ublk + BPF LSM + x86-64-v2 (2011+)
 pkgbase=linux-zenith
 pkgname=("$pkgbase" "$pkgbase-headers")
-_major=6.18
-_minor=67
+_major=7.3
+_minor=8
 _tagrel=1
 pkgver=${_major}.${_minor}
 pkgrel=1
@@ -23,6 +23,7 @@ makedepends=(
   libelf
   lld
   llvm
+  openssl
   pahole
   perl
   python
@@ -30,13 +31,14 @@ makedepends=(
   rust-bindgen
   rust-src
   tar
+  xxhash
   xz
   zstd
 )
 options=('!debug' '!strip' '!lto')
 source=(
   "https://github.com/CachyOS/linux/releases/download/${_srctag}/${_srctag}.tar.gz"
-  "cachyos-lts.config::https://raw.githubusercontent.com/CachyOS/linux-cachyos/master/linux-cachyos-lts/config"
+  "cachyos-bore.config::https://raw.githubusercontent.com/CachyOS/linux-cachyos/master/linux-cachyos-bore/config"
   "${_patchsource}/sched/0001-bore-cachy.patch"
   "${_patchsource}/misc/dkms-clang.patch"
   "config.fragment"
@@ -66,12 +68,12 @@ prepare() {
   echo "-${pkgrel}" > localversion.10-pkgrel
   echo "-zenith" > localversion.20-pkgname
 
-  msg2 "Applying CachyOS BORE scheduler & Clang DKMS patches..."
+  msg2 "Applying official CachyOS 7.3 BORE scheduler & Clang DKMS patches..."
   patch -Np1 < "${srcdir}/0001-bore-cachy.patch"
   patch -Np1 < "${srcdir}/dkms-clang.patch"
 
-  msg2 "Loading tested CachyOS 6.18 Arch base config + ZenithOS Hybrid Rust & BORE options..."
-  cp -f "${srcdir}/cachyos-lts.config" .config
+  msg2 "Loading tested CachyOS 7.3 BORE Arch config + ZenithOS Hybrid Rust options..."
+  cp -f "${srcdir}/cachyos-bore.config" .config
 
   # 1. CachyOS + BORE desktop/gaming responsiveness
   scripts/config -e CACHY -e SCHED_BORE -e USER_NS
@@ -150,7 +152,7 @@ package_linux-zenith() {
     'btrfs-progs: Btrfs filesystem & snapshot utilities'
     'linux-firmware: firmware blobs for hardware devices'
   )
-  provides=(VIRTUALBOX-GUEST-MODULES WIREGUARD-MODULE KSMBD-MODULE NTSYNC-MODULE)
+  provides=(VIRTUALBOX-GUEST-MODULES WIREGUARD-MODULE KSMBD-MODULE V4L2LOOPBACK-MODULE NTSYNC-MODULE VHBA-MODULE ADIOS-MODULE)
 
   cd "${_srctag}"
   local kernver
@@ -168,20 +170,22 @@ package_linux-zenith() {
 
 package_linux-zenith-headers() {
   pkgdesc="Headers, Rust-for-Linux metadata, and Kbuild scripts for ${pkgbase}"
-  depends=(pahole rust rust-src rust-bindgen clang lld llvm)
+  depends=(binutils glibc libelf libgcc openssl pahole rust rust-src rust-bindgen clang lld llvm xxhash zlib zstd "${pkgbase}")
+  provides=(LINUX-HEADERS)
 
   cd "${_srctag}"
   local kernver
   kernver="$(<version)"
   local builddir="${pkgdir}/usr/lib/modules/${kernver}/build"
 
-  install -Dt "${builddir}" -m644 .config Makefile Module.symvers System.map vmlinux
+  install -Dt "${builddir}" -m644 .config Makefile Module.symvers System.map localversion.* version vmlinux
   install -Dt "${builddir}/kernel" -m644 kernel/Makefile
   install -Dt "${builddir}/arch/x86" -m644 arch/x86/Makefile
   cp -t "${builddir}" -a scripts rust
   cp -t "${builddir}/arch/x86" -a arch/x86/include
   cp -t "${builddir}" -a include
-  install -Dt "${builddir}/arch/x86/kernel" -m644 arch/x86/kernel/asm-offsets.s
+  [[ -f tools/objtool/objtool ]] && install -Dt "${builddir}/tools/objtool" tools/objtool/objtool
+  [[ -f arch/x86/kernel/asm-offsets.s ]] && install -Dt "${builddir}/arch/x86/kernel" -m644 arch/x86/kernel/asm-offsets.s
 
   mkdir -p "${pkgdir}/usr/src"
   ln -sr "${builddir}" "${pkgdir}/usr/src/${pkgbase}"
