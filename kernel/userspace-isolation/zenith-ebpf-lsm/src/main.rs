@@ -99,7 +99,7 @@ fn try_path_hook(
     };
 
     // Trusted BTF pointer: arg(0) is `const struct path *` in path_truncate / path_unlink / path_rmdir.
-    let path_ptr: *mut kernel_path = unsafe { ctx.arg(0) };
+    let path_ptr: *const kernel_path = unsafe { ctx.arg(0) };
     if path_ptr.is_null() {
         return Ok(0);
     }
@@ -108,7 +108,7 @@ fn try_path_hook(
     let mut path_buf = [0u8; MAX_AUDIT_PATH_LEN];
     let raw_len = unsafe {
         bpf_d_path(
-            path_ptr,
+            path_ptr.cast_mut(),
             path_buf.as_mut_ptr() as *mut c_char,
             MAX_AUDIT_PATH_LEN as u32,
         )
