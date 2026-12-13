@@ -10,7 +10,9 @@ use engine::{
     execute_rollback_streaming, run_transactional_upgrade_streaming,
 };
 use zenith_core::btrfs::{self, SnapshotKind};
-use zenith_core::exec::{DryRunRunner, SystemRunner};
+use zenith_core::exec::{
+    CommandRunner, CommandSpec, DryRunRunner, StreamLine, SystemRunner, is_effective_root,
+};
 
 #[cfg(feature = "gui")]
 slint::include_modules!();
@@ -262,7 +264,7 @@ fn run_gui(dry_run: bool) -> Result<()> {
         let worker_ui = ui.as_weak();
         let cfg_clone = cfg_snap.clone();
         std::thread::spawn(move || {
-            let res = if dry {
+            let res: Result<String> = if dry {
                 btrfs::create_snapshot(
                     &DryRunRunner::new(),
                     &cfg_clone.root_subvol,
@@ -271,7 +273,9 @@ fn run_gui(dry_run: bool) -> Result<()> {
                     "gui",
                     true,
                 )
-            } else {
+                .map(|s| s.id)
+                .map_err(Into::into)
+            } else if is_effective_root() {
                 btrfs::create_snapshot(
                     &SystemRunner,
                     &cfg_clone.root_subvol,
@@ -280,6 +284,17 @@ fn run_gui(dry_run: bool) -> Result<()> {
                     "gui",
                     true,
                 )
+                .map(|s| s.id)
+                .map_err(Into::into)
+            } else {
+                let spec = CommandSpec::elevated(
+                    "/usr/bin/zenith-updater",
+                    ["--dry-run", "false", "snapshot", "gui"],
+                );
+                SystemRunner
+                    .run(&spec)
+                    .map(|o| o.stdout.trim().to_string())
+                    .map_err(Into::into)
             };
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = worker_ui.upgrade() {
@@ -287,10 +302,10 @@ fn run_gui(dry_run: bool) -> Result<()> {
                     ui.set_progress_percent(100.0);
                     ui.set_active_stage("Idle".into());
                     match res {
-                        Ok(s) => {
-                            ui.set_rollback_target(s.id.clone().into());
+                        Ok(id) => {
+                            ui.set_rollback_target(id.clone().into());
                             ui.set_tx_log(
-                                format!("Created manual snapshot: {} (dry-run={dry})", s.id).into(),
+                                format!("Created manual snapshot: {id} (dry-run={dry})").into(),
                             );
                             refresh_snapshots(&ui, &cfg_clone);
                         }
@@ -342,48 +357,89 @@ fn run_gui(dry_run: bool) -> Result<()> {
                 });
             };
 
-            let res = if dry {
+            let res: Result<String> = if dry {
                 run_transactional_upgrade_streaming(
                     &DryRunRunner::new(),
                     &run_cfg,
                     true,
                     &mut on_progress,
                 )
-            } else {
+                .map(|r| {
+                    if r.auto_rolled_back {
+                        format!(
+                            "Upgrade failed and auto-rolled back to {}",
+                            r.pre_snapshot.id
+                        )
+                    } else {
+                        format!(
+                            "Transactional upgrade finished (pre: {})",
+                            r.pre_snapshot.id
+                        )
+                    }
+                })
+                .map_err(Into::into)
+            } else if is_effective_root() {
                 run_transactional_upgrade_streaming(
                     &SystemRunner,
                     &run_cfg,
                     false,
                     &mut on_progress,
                 )
+                .map(|r| {
+                    if r.auto_rolled_back {
+                        format!(
+                            "Upgrade failed and auto-rolled back to {}",
+                            r.pre_snapshot.id
+                        )
+                    } else {
+                        format!(
+                            "Transactional upgrade finished (pre: {})",
+                            r.pre_snapshot.id
+                        )
+                    }
+                })
+                .map_err(Into::into)
+            } else {
+                let aur_arg = if run_cfg.include_aur { "true" } else { "false" };
+                let rb_arg = if run_cfg.auto_rollback_on_failure {
+                    "true"
+                } else {
+                    "false"
+                };
+                let spec = CommandSpec::elevated(
+                    "/usr/bin/zenith-updater",
+                    [
+                        "--dry-run",
+                        "false",
+                        "upgrade",
+                        "--aur",
+                        aur_arg,
+                        "--auto-rollback",
+                        rb_arg,
+                    ],
+                );
+                let mut stream_cb = |sl: StreamLine| {
+                    on_progress(UpdaterProgress {
+                        stage: "Live Transactional Upgrade".into(),
+                        percent: 55.0,
+                        line: sl.line,
+                        is_stderr: sl.is_stderr,
+                    });
+                };
+                SystemRunner
+                    .run_streaming(&spec, &mut stream_cb)
+                    .map(|_| "Live transactional Btrfs upgrade completed cleanly.".to_string())
+                    .map_err(Into::into)
             };
 
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = worker_ui.upgrade() {
                     ui.set_is_busy(false);
                     match res {
-                        Ok(report) => {
+                        Ok(summary) => {
                             ui.set_progress_percent(100.0);
-                            if report.auto_rolled_back {
-                                ui.set_active_stage("Auto-Rolled Back".into());
-                                ui.set_status_banner(
-                                    format!(
-                                        "Upgrade failed and auto-rolled back to {}",
-                                        report.pre_snapshot.id
-                                    )
-                                    .into(),
-                                );
-                            } else {
-                                ui.set_active_stage("Complete".into());
-                                ui.set_status_banner(
-                                    format!(
-                                        "Transactional upgrade finished (pre: {})",
-                                        report.pre_snapshot.id
-                                    )
-                                    .into(),
-                                );
-                            }
-                            ui.set_rollback_target(report.pre_snapshot.id.into());
+                            ui.set_active_stage("Complete".into());
+                            ui.set_status_banner(summary.into());
                             refresh_snapshots(&ui, &run_cfg);
                         }
                         Err(e) => {
@@ -436,7 +492,7 @@ fn run_gui(dry_run: bool) -> Result<()> {
                     }
                 });
             };
-            let res = if dry {
+            let res: Result<usize> = if dry {
                 execute_rollback_streaming(
                     &DryRunRunner::new(),
                     &top,
@@ -444,7 +500,9 @@ fn run_gui(dry_run: bool) -> Result<()> {
                     "gui-rollback",
                     &mut on_progress,
                 )
-            } else {
+                .map(|steps| steps.len())
+                .map_err(Into::into)
+            } else if is_effective_root() {
                 execute_rollback_streaming(
                     &SystemRunner,
                     &top,
@@ -452,18 +510,43 @@ fn run_gui(dry_run: bool) -> Result<()> {
                     "gui-rollback",
                     &mut on_progress,
                 )
+                .map(|steps| steps.len())
+                .map_err(Into::into)
+            } else {
+                let spec = CommandSpec::elevated(
+                    "/usr/bin/zenith-updater",
+                    [
+                        "--dry-run",
+                        "false",
+                        "rollback",
+                        &target,
+                        "--btrfs-top",
+                        &top,
+                    ],
+                );
+                let mut stream_cb = |sl: StreamLine| {
+                    on_progress(UpdaterProgress {
+                        stage: "Btrfs Rollback".into(),
+                        percent: 60.0,
+                        line: sl.line,
+                        is_stderr: sl.is_stderr,
+                    });
+                };
+                SystemRunner
+                    .run_streaming(&spec, &mut stream_cb)
+                    .map(|_| 1)
+                    .map_err(Into::into)
             };
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = worker_ui.upgrade() {
                     ui.set_is_busy(false);
                     ui.set_progress_percent(100.0);
                     match res {
-                        Ok(steps) => {
+                        Ok(ops) => {
                             ui.set_active_stage("Rollback Complete".into());
                             ui.set_status_banner(
                                 format!(
-                                    "Rollback to `{target}` finished ({} ops, dry-run={dry}).",
-                                    steps.len()
+                                    "Rollback to `{target}` finished ({ops} ops, dry-run={dry})."
                                 )
                                 .into(),
                             );

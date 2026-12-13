@@ -8,6 +8,11 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   rust-workspace:
@@ -20,7 +25,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            pkg-config libfontconfig1-dev libfreetype-dev libxcb-shape0-dev \
+            lld pkg-config libfontconfig1-dev libfreetype-dev libxcb-shape0-dev \
             libxcb-xfixes0-dev libxkbcommon-dev libgl1-mesa-dev libwayland-dev
 
       - name: Setup Rust stable toolchain
@@ -42,6 +47,10 @@ jobs:
       - name: Run safe dry-run CLI smoke tests
         run: |
           cargo run -q -p zenith-hw -- status
+          cargo run -q -p zenith-hw -- drivers >/dev/null
+          cargo run -q -p zenith-hw -- scheduler scx_lavd >/dev/null
+          cargo run -q -p zenith-hw -- ananicy status >/dev/null
+          cargo run -q -p zenith-hw -- cachyos-repo status >/dev/null
           cargo run -q -p zenith-installer -- --headless --dry-run true --disk /dev/vda --hostname zenith --username dev >/dev/null
           cargo run -q -p zenith-updater -- --dry-run true upgrade >/dev/null
           cargo run -q -p zenith-control -- --headless
@@ -67,9 +76,12 @@ jobs:
       - name: Syntax-check shell scripts & PKGBUILDs
         run: |
           bash -n scripts/build-iso.sh scripts/test-qemu.sh scripts/smoke-test-qemu.sh scripts/check-all.sh
-          bash -n iso/profiledef.sh iso/airootfs/usr/local/bin/zenith-rust-userland-check iso/airootfs/usr/local/bin/zenith-live-init
+          bash -n iso/profiledef.sh iso/airootfs/usr/local/bin/zenith-rust-userland-check iso/airootfs/usr/local/bin/zenith-live-init iso/airootfs/usr/local/bin/zenith-plasma-probe
           test -L iso/airootfs/etc/systemd/system/display-manager.service
           test -L iso/airootfs/etc/systemd/system/default.target
+          test -L iso/airootfs/etc/systemd/system/multi-user.target.wants/zenith-scx.service
+          test -L iso/airootfs/etc/systemd/system/multi-user.target.wants/ananicy-cpp.service
+          test -L iso/airootfs/etc/systemd/system/multi-user.target.wants/irqbalance.service
           bash -n kernel/linux-zenith/PKGBUILD packaging/zenith-core-tools/PKGBUILD packaging/zenith-kde-theme/PKGBUILD packaging/zenith-mirrorlist/PKGBUILD packaging/zenith-keyring/PKGBUILD
 
       - name: Validate KDE Plasma 6 metadata JSON & SVG assets
@@ -91,9 +103,15 @@ jobs:
               "iso/airootfs/usr/share/pixmaps/zenithos-logo.svg",
               "iso/airootfs/usr/share/wallpapers/ZenithObsidian/contents/images/3840x2160.svg",
               "iso/airootfs/usr/share/Kvantum/ZenithObsidian/ZenithObsidian.svg",
+              "iso/airootfs/usr/share/polkit-1/actions/org.zenithos.policy",
           ]:
               ET.parse(svg)
-              print(f"SVG OK: {svg}")
+              print(f"XML/SVG OK: {svg}")
+          for raw in pathlib.Path("iso/airootfs/etc/ananicy.d/00-zenith-desktop-gaming.rules").read_text().splitlines():
+              line = raw.strip()
+              if line and not line.startswith("#"):
+                  json.loads(line)
+          print("Ananicy-CPP rules JSON OK")
 
           qml = pathlib.Path("iso/airootfs/usr/share/sddm/themes/zenith/Main.qml").read_text()
           assert "sddm.login(" in qml and "import QtQuick" in qml

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ZenithOS Plasma Session Probe
+Comment=Verifies live KDE Plasma 6 Wayland compositor and shell readiness
+Exec=/usr/local/bin/zenith-plasma-probe
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=KDE;

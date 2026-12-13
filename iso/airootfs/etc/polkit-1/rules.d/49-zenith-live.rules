@@ -1,0 +1,9 @@
+// Allow wheel members passwordless ZenithOS admin actions inside the Live ISO session
+polkit.addRule(function(action, subject) {
+    if (subject.isInGroup("wheel") && (
+        action.id.indexOf("org.zenithos.") === 0 ||
+        action.id === "org.freedesktop.policykit.exec"
+    )) {
+        return polkit.Result.YES;
+    }
+});

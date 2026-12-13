@@ -9,6 +9,111 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::Result;
+use crate::exec::CommandSpec;
+use crate::hardware::{CpuVendor, HardwareProfile, IsaLevel};
+
+/// Official CachyOS GPG signing key fingerprint.
+pub const CACHYOS_GPG_KEY: &str = "F3B607488DB35A47";
+
+/// CPU microarchitecture tier for official CachyOS optimized Arch repositories.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CachyRepoTier {
+    X86_64,
+    V3,
+    V4,
+    Znver4,
+}
+
+impl CachyRepoTier {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::X86_64 => "cachyos (x86-64)",
+            Self::V3 => "cachyos-v3 (x86-64-v3 AVX2)",
+            Self::V4 => "cachyos-v4 (x86-64-v4 AVX-512)",
+            Self::Znver4 => "cachyos-znver4 (AMD Zen 4/5)",
+        }
+    }
+}
+
+/// Selects the optimal CachyOS optimized package repository tier for the detected CPU.
+pub fn detect_cachyos_repo_tier(hw: &HardwareProfile) -> CachyRepoTier {
+    let model = hw.cpu_model.to_ascii_lowercase();
+    let is_zen4_or_5 = hw.cpu_vendor == CpuVendor::Amd
+        && hw.isa_level == IsaLevel::X86_64V4
+        && (model.contains("ryzen") || model.contains("epyc") || model.contains("threadripper"));
+    if is_zen4_or_5 {
+        CachyRepoTier::Znver4
+    } else if hw.isa_level == IsaLevel::X86_64V4 {
+        CachyRepoTier::V4
+    } else if hw.isa_level == IsaLevel::X86_64V3 {
+        CachyRepoTier::V3
+    } else {
+        CachyRepoTier::X86_64
+    }
+}
+
+/// Checks whether CachyOS repositories are active in `/etc/pacman.conf` content.
+pub fn is_cachyos_repo_enabled(pacman_conf: &str) -> bool {
+    pacman_conf.lines().any(|raw| {
+        let line = raw.trim();
+        !line.starts_with('#')
+            && (line == "[cachyos]"
+                || line == "[cachyos-v3]"
+                || line == "[cachyos-v4]"
+                || line == "[cachyos-znver4]")
+    })
+}
+
+/// Builds the official CachyOS repository installation command sequence (GPG + mirrorlist + ISA tier).
+pub fn cachyos_repo_setup_commands() -> Vec<CommandSpec> {
+    vec![CommandSpec::new(
+        "bash",
+        [
+            "-euo",
+            "pipefail",
+            "-c",
+            "TMPD=$(mktemp -d /tmp/zenith-cachyos-repo.XXXXXX) && \
+             trap 'rm -rf \"$TMPD\"' EXIT && \
+             curl -fsSL https://mirror.cachyos.org/cachyos-repo.tar.xz -o \"$TMPD/cachyos-repo.tar.xz\" && \
+             tar -xJf \"$TMPD/cachyos-repo.tar.xz\" -C \"$TMPD\" && \
+             cd \"$TMPD/cachyos-repo\" && \
+             bash ./cachyos-repo.sh --install",
+        ],
+    )]
+}
+
+/// Builds the official CachyOS repository removal command sequence.
+pub fn cachyos_repo_remove_commands() -> Vec<CommandSpec> {
+    vec![CommandSpec::new(
+        "bash",
+        [
+            "-euo",
+            "pipefail",
+            "-c",
+            "TMPD=$(mktemp -d /tmp/zenith-cachyos-repo.XXXXXX) && \
+             trap 'rm -rf \"$TMPD\"' EXIT && \
+             curl -fsSL https://mirror.cachyos.org/cachyos-repo.tar.xz -o \"$TMPD/cachyos-repo.tar.xz\" && \
+             tar -xJf \"$TMPD/cachyos-repo.tar.xz\" -C \"$TMPD\" && \
+             cd \"$TMPD/cachyos-repo\" && \
+             bash ./cachyos-repo.sh --remove",
+        ],
+    )]
+}
+
+/// Lists installed Arch Linux kernel packages (`linux`, `linux-zenith`, `linux-cachyos*`, `linux-lts`, etc.).
+pub fn list_installed_kernels(local_db_dir: &Path) -> Vec<InstalledPackage> {
+    read_local_alpm_db(local_db_dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| {
+            (p.name == "linux" || p.name.starts_with("linux-"))
+                && !p.name.ends_with("-headers")
+                && !p.name.ends_with("-docs")
+                && !p.name.starts_with("linux-firmware")
+                && p.name != "linux-api-headers"
+        })
+        .collect()
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstalledPackage {
@@ -145,5 +250,38 @@ ZenithOS Hybrid Rust Linux Kernel
         assert_eq!(updates.len(), 2);
         assert!(updates[0].is_kernel);
         assert!(!updates[1].is_kernel);
+    }
+
+    #[test]
+    fn detects_cachyos_repo_tiers_and_pacman_conf_state() {
+        let hw_zen4 = HardwareProfile {
+            cpu_model: "AMD Ryzen 9 7950X 16-Core Processor".into(),
+            cpu_vendor: CpuVendor::Amd,
+            cpu_cores: 32,
+            isa_level: IsaLevel::X86_64V4,
+            gpus: vec![],
+            total_ram_mib: 32768,
+            has_battery: false,
+            storage_devices: vec![],
+        };
+        assert_eq!(detect_cachyos_repo_tier(&hw_zen4), CachyRepoTier::Znver4);
+
+        let hw_v3 = HardwareProfile {
+            cpu_model: "Intel Core i7-13700K".into(),
+            cpu_vendor: CpuVendor::Intel,
+            cpu_cores: 24,
+            isa_level: IsaLevel::X86_64V3,
+            gpus: vec![],
+            total_ram_mib: 32768,
+            has_battery: false,
+            storage_devices: vec![],
+        };
+        assert_eq!(detect_cachyos_repo_tier(&hw_v3), CachyRepoTier::V3);
+
+        assert!(is_cachyos_repo_enabled(
+            "[cachyos-v3]\nInclude = /etc/pacman.d/cachyos-v3-mirrorlist\n"
+        ));
+        assert!(!is_cachyos_repo_enabled("# [cachyos-v3]\n[core]\n"));
+        assert_eq!(cachyos_repo_setup_commands().len(), 1);
     }
 }

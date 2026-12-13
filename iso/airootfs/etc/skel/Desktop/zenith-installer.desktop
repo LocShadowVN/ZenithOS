@@ -2,7 +2,7 @@
 Type=Application
 Name=Install ZenithOS
 Comment=Install ZenithOS (Btrfs + Hybrid Rust Isolation + KDE Plasma 6)
-Exec=sudo -E /usr/bin/zenith-installer --dry-run false
-Icon=system-software-install
+Exec=/usr/bin/zenith-installer --dry-run false
+Icon=distributor-logo-zenithos
 Terminal=false
 Categories=System;

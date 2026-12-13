@@ -108,9 +108,9 @@ impl ProtectedPrefix {
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LsmHookKind {
-    FileOpen = 1,
-    InodeUnlink = 2,
-    InodeRename = 3,
+    PathTruncate = 1,
+    PathUnlink = 2,
+    PathRmdir = 3,
     BprmCheckSecurity = 4,
     KernelModuleRequest = 5,
 }

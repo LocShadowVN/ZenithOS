@@ -121,13 +121,12 @@ pub fn build_setup_commands(
 
     if !all_pkgs.is_empty() {
         let mut args = vec![
-            "pacman".to_string(),
             "-S".to_string(),
             "--needed".to_string(),
             "--noconfirm".to_string(),
         ];
         args.extend(all_pkgs.into_iter().map(String::from));
-        cmds.push(CommandSpec::new("sudo", args));
+        cmds.push(CommandSpec::elevated("/usr/bin/pacman", args));
     }
 
     if enable_flathub {
@@ -143,9 +142,14 @@ pub fn build_setup_commands(
     }
 
     if enable_scx_service {
-        cmds.push(CommandSpec::new(
-            "sudo",
-            ["systemctl", "enable", "--now", "zenith-scx.service"],
+        cmds.push(CommandSpec::elevated(
+            "/usr/bin/systemctl",
+            [
+                "enable",
+                "--now",
+                "zenith-scx.service",
+                "ananicy-cpp.service",
+            ],
         ));
     }
 

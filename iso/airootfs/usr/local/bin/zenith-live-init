@@ -28,6 +28,16 @@ fi
 chown -R "${LIVE_USER}:${LIVE_USER}" "${LIVE_HOME}"
 chmod 750 "${LIVE_HOME}"
 
+# Allow live Plasma session probe to report UI readiness on QEMU serial console
+if [[ -e /dev/ttyS0 ]]; then
+  chmod 0666 /dev/ttyS0 2>/dev/null || true
+fi
+
+# Apply live hardware profile (sysctl, CPU governor, EPP, THP) before KDE starts
+if command -v zenith-hwd >/dev/null 2>&1; then
+  zenith-hwd apply balanced --write >/dev/null 2>&1 || true
+fi
+
 # Emit boot-readiness telemetry marker to serial console for QEMU smoke tests
 if [[ -w /dev/ttyS0 ]]; then
   echo "[ZENITH-LIVE-READY] KDE Plasma 6 Obsidian + Hybrid Rust Live Session Initialized" > /dev/ttyS0 || true

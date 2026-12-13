@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       build_kernel:
-        description: "Also compile & publish linux-zenith kernel into online repo"
+        description: "Compile & publish linux-zenith (CachyOS 6.18 BORE + Rust) into online repo"
         required: false
-        default: false
+        default: true
         type: boolean
   push:
     tags:
@@ -43,12 +43,20 @@ jobs:
           install -Dm644 target/bpfel-unknown-none/release/zenith-ebpf-lsm \
             ../../../iso/airootfs/usr/lib/zenith/ebpf/zenith-ebpf-lsm
 
+      - name: Restore cached prebuilt linux-zenith kernel packages
+        if: ${{ inputs.build_kernel != false }}
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/kernel-pkg
+          key: linux-zenith-v2-${{ hashFiles('kernel/linux-zenith/**') }}
+
       - name: Build Arch packages & [zenith] Pacman repository DB
         env:
-          BUILD_KERNEL: ${{ inputs.build_kernel || startsWith(github.ref, 'refs/tags/v') }}
+          BUILD_KERNEL: ${{ inputs.build_kernel != false }}
         run: |
-          mkdir -p site/repo/x86_64
+          mkdir -p site/repo/x86_64 .ci-cache/kernel-pkg
           docker run --rm \
+            -e CI=true \
             -e BUILD_KERNEL="${BUILD_KERNEL}" \
             -e HOST_UID="$(id -u)" \
             -e HOST_GID="$(id -g)" \
@@ -74,8 +82,14 @@ jobs:
               su - builder -c "cd /workspace/packaging/zenith-keyring && makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/site/repo/x86_64/"
 
               if [[ "${BUILD_KERNEL}" == "true" ]]; then
-                pacman -S --noconfirm bc bindgen clang cpio libelf lld llvm pahole perl python rust-src xz
-                su - builder -c "cd /workspace/kernel/linux-zenith && makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/site/repo/x86_64/"
+                if ls /workspace/.ci-cache/kernel-pkg/linux-zenith-*.pkg.tar.* >/dev/null 2>&1; then
+                  echo "==> CACHE HIT: Reusing prebuilt linux-zenith packages!"
+                  cp -f /workspace/.ci-cache/kernel-pkg/linux-zenith*.pkg.tar.* /workspace/site/repo/x86_64/
+                else
+                  pacman -S --noconfirm --needed bc rust-bindgen clang cpio libelf lld llvm pahole perl python rust-src xz zstd
+                  su - builder -c "cd /workspace/kernel/linux-zenith && CI=true makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/site/repo/x86_64/ && cp -f *.pkg.tar.* /workspace/.ci-cache/kernel-pkg/"
+                  rm -rf /workspace/kernel/linux-zenith/src /workspace/kernel/linux-zenith/pkg /workspace/kernel/linux-zenith/*.tar.gz
+                fi
               fi
 
               repo-add /workspace/site/repo/x86_64/zenith.db.tar.gz /workspace/site/repo/x86_64/*.pkg.tar.*

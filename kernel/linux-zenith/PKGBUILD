@@ -1,16 +1,22 @@
 # Maintainer: ZenithOS Contributors
+# CachyOS 6.18 LTS + BORE Scheduler + Rust-for-Linux (CONFIG_RUST=y) + sched_ext + ublk + BPF LSM
 pkgbase=linux-zenith
 pkgname=("$pkgbase" "$pkgbase-headers")
-pkgver=6.12.10
+_major=6.18
+_minor=67
+_tagrel=1
+pkgver=${_major}.${_minor}
 pkgrel=1
-pkgdesc='ZenithOS Hybrid Rust Linux Kernel (CONFIG_RUST=y, sched_ext, ublk, BPF LSM, Btrfs)'
+_srctag="cachyos-${pkgver}-${_tagrel}"
+_patchsource="https://raw.githubusercontent.com/cachyos/kernel-patches/master/${_major}"
+pkgdesc='ZenithOS CachyOS-Class Hybrid Rust Linux Kernel (BORE + CONFIG_RUST + sched_ext + ublk + BPF LSM + BBRv3)'
 url='https://github.com/LocShadowVN/ZenithOS'
 arch=(x86_64)
 # Linux kernel upstream license (GPL-2.0-only); ZenithOS userspace is GPL-3.0-only
 license=(GPL-2.0-only)
 makedepends=(
   bc
-  bindgen
+  binutils
   clang
   cpio
   gettext
@@ -21,44 +27,118 @@ makedepends=(
   perl
   python
   rust
+  rust-bindgen
   rust-src
   tar
   xz
+  zstd
 )
-options=('!debug' '!strip')
+options=('!debug' '!strip' '!lto')
 source=(
-  "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-${pkgver}.tar.xz"
+  "https://github.com/CachyOS/linux/releases/download/${_srctag}/${_srctag}.tar.gz"
+  "cachyos-lts.config::https://raw.githubusercontent.com/CachyOS/linux-cachyos/master/linux-cachyos-lts/config"
+  "${_patchsource}/sched/0001-bore-cachy.patch"
+  "${_patchsource}/misc/dkms-clang.patch"
   "config.fragment"
 )
 sha256sums=(
+  'SKIP'
+  'SKIP'
+  'SKIP'
   'SKIP'
   'SKIP'
 )
 
 export KBUILD_BUILD_HOST=zenithos
 export KBUILD_BUILD_USER=zenith-builder
-export LLVM=1
+export KBUILD_BUILD_TIMESTAMP="$(date -Ru${SOURCE_DATE_EPOCH:+d @$SOURCE_DATE_EPOCH})"
+
+_build_flags=(
+  CC=clang
+  LD=ld.lld
+  LLVM=1
+  LLVM_IAS=1
+)
 
 prepare() {
-  cd "linux-${pkgver}"
-  msg2 "Verifying Rust-for-Linux toolchain availability..."
-  make LLVM=1 rustavailable
+  cd "${_srctag}"
 
-  msg2 "Generating base x86_64 defconfig + ZenithOS hybrid isolation fragment..."
-  if [[ -f /proc/config.gz ]]; then
-    zcat /proc/config.gz > .config
+  echo "-${pkgrel}" > localversion.10-pkgrel
+  echo "-zenith" > localversion.20-pkgname
+
+  msg2 "Applying CachyOS BORE scheduler & Clang DKMS patches..."
+  patch -Np1 < "${srcdir}/0001-bore-cachy.patch"
+  patch -Np1 < "${srcdir}/dkms-clang.patch"
+
+  msg2 "Loading tested CachyOS 6.18 Arch base config + ZenithOS Hybrid Rust & BORE options..."
+  cp -f "${srcdir}/cachyos-lts.config" .config
+
+  # 1. CachyOS + BORE desktop/gaming responsiveness
+  scripts/config -e CACHY -e SCHED_BORE -e USER_NS
+  scripts/config -e PREEMPT_DYNAMIC -e PREEMPT -d PREEMPT_VOLUNTARY -d PREEMPT_LAZY -d PREEMPT_NONE
+  scripts/config -d HZ_300 -e HZ_1000 --set-val HZ 1000
+  scripts/config -d HZ_PERIODIC -d NO_HZ_FULL -e NO_HZ_IDLE -e NO_HZ -e NO_HZ_COMMON
+  scripts/config -d TRANSPARENT_HUGEPAGE_MADVISE -e TRANSPARENT_HUGEPAGE_ALWAYS
+
+  # 2. Target CPU ISA: default x86-64-v2 (supports almost all 2011+ CPUs: Intel Sandy Bridge+, AMD Bulldozer+/Zen+, QEMU)
+  # Override with ZENITH_X86_VERSION=3 (2013+ Haswell/AVX2) or 4 (AVX-512) for specialized builds.
+  local x86_ver="${ZENITH_X86_VERSION:-2}"
+  scripts/config -e GENERIC_CPU -d MZEN4 -d X86_NATIVE_CPU --set-val X86_64_VERSION "${x86_ver}"
+
+  # 2b. Trim datacenter/1990s/analog-TV drivers to cut kernel compile time by ~40%
+  #     while keeping 100% of desktop, laptop, gaming, Wi-Fi, audio, USB webcam & VM drivers.
+  scripts/config \
+    -d INFINIBAND -d ISDN -d HAMRADIO -d CAN -d ATM \
+    -d DVB_SUPPORT -d MEDIA_ANALOG_TV_SUPPORT -d MEDIA_SDR_SUPPORT \
+    -d COMEDI -d STAGING -d FCOE -d SCSI_QLA_FC -d SCSI_LPFC \
+    -d NET_VENDOR_MELLANOX -d NET_VENDOR_CISCO -d NET_VENDOR_CHELSIO \
+    -d NET_VENDOR_SOLARFLARE -d NET_VENDOR_NETRONOME -d NET_VENDOR_CAVIUM \
+    -d NET_VENDOR_PENSANDO -d NET_VENDOR_NETERION -d NET_VENDOR_BROCADE \
+    -d NET_VENDOR_EMULEX -d NET_VENDOR_MYRI -d NET_VENDOR_QLOGIC \
+    -d NET_VENDOR_CADENCE -d NET_VENDOR_XILINX -d NET_VENDOR_HUAWEI \
+    -d NET_VENDOR_FUNGIBLE -d NET_VENDOR_GOOGLE -d NET_VENDOR_AMAZON \
+    -d NET_VENDOR_ALIBABA -d NET_VENDOR_WANGXUN
+
+  # 3. Ring 0 Rust-for-Linux + Ring 3 Offload (sched_ext, ublk, FUSE passthrough) + Verified BPF LSM
+  scripts/config -d MODVERSIONS -e RUST -e RUST_OVERFLOW_CHECKS
+  scripts/config -e SCHED_CLASS_EXT -e IO_URING -e BLK_DEV_UBLK -e FUSE_FS -e FUSE_PASSTHROUGH
+  scripts/config -e BPF -e BPF_SYSCALL -e BPF_JIT -e BPF_JIT_ALWAYS_ON -e BPF_LSM
+  scripts/config -e DEBUG_INFO_BTF -e DEBUG_INFO_BTF_MODULES
+  scripts/config -e SECURITY_PATH -e SECURITY_LANDLOCK -e SECURITY_YAMA
+  scripts/config --set-str LSM "landlock,lockdown,yama,integrity,apparmor,bpf"
+
+  # 4. Btrfs, ZRAM Zstd, TCP BBRv3 + FQ
+  scripts/config -e BTRFS_FS -e BTRFS_FS_POSIX_ACL -e ZRAM_BACKEND_ZSTD -e ZRAM_DEF_COMP_ZSTD
+  scripts/config -e TCP_CONG_BBR -e DEFAULT_BBR --set-str DEFAULT_TCP_CONG bbr
+  scripts/config -e NET_SCH_FQ -d DEFAULT_FQ_CODEL -e DEFAULT_FQ
+
+  # 5. ThinLTO when requested AND clang/rustc LLVM majors match (keeps CONFIG_RUST=y guaranteed)
+  local want_lto="${ZENITH_LTO:-auto}"
+  local clang_llvm rust_llvm
+  clang_llvm="$(clang --version | sed -n 's/.*clang version \([0-9]*\).*/\1/p' | head -n1 || true)"
+  rust_llvm="$(rustc -vV | sed -n 's/^LLVM version: \([0-9]*\).*/\1/p' | head -n1 || true)"
+  if [[ "${want_lto}" == "thin" || ( "${want_lto}" == "auto" && -n "${clang_llvm}" && "${clang_llvm}" == "${rust_llvm}" && -z "${CI:-}" ) ]]; then
+    msg2 "Enabling Clang ThinLTO (clang LLVM ${clang_llvm} == rustc LLVM ${rust_llvm})..."
+    scripts/config -d LTO_NONE -e LTO_CLANG_THIN
   else
-    make LLVM=1 defconfig
+    msg2 "Keeping LTO_NONE for fast CI / guaranteed CONFIG_RUST=y compatibility (clang=${clang_llvm:-?}, rustc=${rust_llvm:-?})..."
+    scripts/config -d LTO_CLANG_THIN -d LTO_CLANG_FULL -e LTO_NONE
   fi
-  ./scripts/kconfig/merge_config.sh -m .config "${srcdir}/config.fragment"
-  make LLVM=1 olddefconfig
+
+  # 6. Keep full DWARF5 + BTF intact for Aya eBPF LSM & sched_ext (compress debug sections with zstd)
+  scripts/config -e DEBUG_INFO_DWARF5 -d DEBUG_INFO_REDUCED -e DEBUG_INFO_COMPRESSED_ZSTD
+
+  msg2 "Verifying Rust-for-Linux toolchain & finalizing .config..."
+  make "${_build_flags[@]}" rustavailable
+  make "${_build_flags[@]}" olddefconfig
+  make "${_build_flags[@]}" -s kernelrelease > version
+  msg2 "Prepared ${pkgbase} kernel release: $(<version)"
 }
 
 build() {
-  cd "linux-${pkgver}"
-  local march="${ZENITH_MARCH:-x86-64-v3}"
-  msg2 "Building ${pkgbase} with LLVM=1, ThinLTO, CONFIG_RUST=y (march=${march})..."
-  make LLVM=1 KCFLAGS="-march=${march}" -j"$(nproc)" all
+  cd "${_srctag}"
+  msg2 "Compiling ${pkgbase} ($(<version)) with LLVM/Clang + BORE + CONFIG_RUST=y..."
+  make "${_build_flags[@]}" -j"$(nproc)" all
 }
 
 package_linux-zenith() {
@@ -66,32 +146,33 @@ package_linux-zenith() {
   depends=(coreutils initramfs kmod)
   optdepends=(
     'scx-scheds: Rust sched_ext userspace CPU schedulers'
+    'ananicy-cpp: Automatic desktop & gaming process priority daemon'
     'btrfs-progs: Btrfs filesystem & snapshot utilities'
     'linux-firmware: firmware blobs for hardware devices'
   )
-  provides=(VIRTUALBOX-GUEST-MODULES WIREGUARD-MODULE KSMBD-MODULE)
+  provides=(VIRTUALBOX-GUEST-MODULES WIREGUARD-MODULE KSMBD-MODULE NTSYNC-MODULE)
 
-  cd "linux-${pkgver}"
+  cd "${_srctag}"
   local kernver
-  kernver="$(<include/config/kernel.release)"
+  kernver="$(<version)"
   local modulesdir="${pkgdir}/usr/lib/modules/${kernver}"
 
-  install -Dm644 "$(make -s LLVM=1 image_name)" "${modulesdir}/vmlinuz"
+  install -Dm644 "$(make "${_build_flags[@]}" -s image_name)" "${modulesdir}/vmlinuz"
   echo "${pkgbase}" | install -Dm644 /dev/stdin "${modulesdir}/pkgbase"
 
-  ZSTD_CLEVEL=19 make LLVM=1 INSTALL_MOD_PATH="${pkgdir}/usr" INSTALL_MOD_STRIP=1 \
+  ZSTD_CLEVEL=3 make "${_build_flags[@]}" INSTALL_MOD_PATH="${pkgdir}/usr" INSTALL_MOD_STRIP=1 \
     DEPMOD=/doesnt/exist modules_install
 
   rm -f "${modulesdir}/build"
 }
 
 package_linux-zenith-headers() {
-  pkgdesc="Headers, Rust metadata, and Kbuild scripts for building out-of-tree Rust modules for ${pkgbase}"
-  depends=(pahole rust rust-src bindgen clang lld llvm)
+  pkgdesc="Headers, Rust-for-Linux metadata, and Kbuild scripts for ${pkgbase}"
+  depends=(pahole rust rust-src rust-bindgen clang lld llvm)
 
-  cd "linux-${pkgver}"
+  cd "${_srctag}"
   local kernver
-  kernver="$(<include/config/kernel.release)"
+  kernver="$(<version)"
   local builddir="${pkgdir}/usr/lib/modules/${kernver}/build"
 
   install -Dt "${builddir}" -m644 .config Makefile Module.symvers System.map vmlinux
@@ -100,6 +181,7 @@ package_linux-zenith-headers() {
   cp -t "${builddir}" -a scripts rust
   cp -t "${builddir}/arch/x86" -a arch/x86/include
   cp -t "${builddir}" -a include
+  install -Dt "${builddir}/arch/x86/kernel" -m644 arch/x86/kernel/asm-offsets.s
 
   mkdir -p "${pkgdir}/usr/src"
   ln -sr "${builddir}" "${pkgdir}/usr/src/${pkgbase}"

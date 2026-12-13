@@ -1,4 +1,7 @@
-//! Hardware-aware kernel sysctl, zram, I/O scheduler, and CPU/sched_ext profile generator.
+//! Hardware-aware kernel sysctl, zram, THP, I/O scheduler, and CPU/sched_ext profile generator.
+
+use std::fs;
+use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
 
@@ -65,39 +68,85 @@ impl PerformanceProfile {
     }
 }
 
-/// Generates `/etc/sysctl.d/99-zenith.conf` tuned for desktop latency, Btrfs/zram, and hardening.
+/// Generates `/etc/sysctl.d/99-zenith.conf` tuned with CachyOS-class desktop/gaming & hardening defaults.
 pub fn generate_sysctl_config(profile: PerformanceProfile, hw: &HardwareProfile) -> String {
     let swappiness = match profile {
-        PerformanceProfile::Gaming | PerformanceProfile::Performance => 100, // zram preferred over page cache eviction
-        PerformanceProfile::Balanced => 120,
-        PerformanceProfile::PowerSaver => 150,
+        PerformanceProfile::Gaming | PerformanceProfile::Performance => 100,
+        PerformanceProfile::Balanced => 100,
+        PerformanceProfile::PowerSaver => 130,
     };
-    let dirty_bg_bytes: u64 = if hw.total_ram_mib >= 16384 {
-        134_217_728 // 128 MiB
+    let (dirty_ratio, dirty_bg_ratio) = if hw.total_ram_mib >= 16384 {
+        (10, 3)
     } else {
-        67_108_864 // 64 MiB
+        (8, 3)
     };
-    let dirty_bytes = dirty_bg_bytes * 2;
     let nmi_watchdog = 0;
 
     format!(
-        "# ZenithOS Hardware & Hardening sysctl profile ({})\n\
+        "# ZenithOS CachyOS-Class Hardware & Hardening sysctl profile ({})\n\
 vm.swappiness = {swappiness}\n\
 vm.vfs_cache_pressure = 50\n\
-vm.dirty_background_bytes = {dirty_bg_bytes}\n\
-vm.dirty_bytes = {dirty_bytes}\n\
+vm.dirty_ratio = {dirty_ratio}\n\
+vm.dirty_background_ratio = {dirty_bg_ratio}\n\
 vm.max_map_count = 2147483642\n\
 vm.page-cluster = 0\n\
 kernel.nmi_watchdog = {nmi_watchdog}\n\
 kernel.split_lock_mitigate = 0\n\
+kernel.unprivileged_userns_clone = 1\n\
 kernel.unprivileged_bpf_disabled = 1\n\
 kernel.kptr_restrict = 2\n\
 kernel.dmesg_restrict = 1\n\
+kernel.sysrq = 1\n\
 net.core.default_qdisc = fq\n\
+net.core.netdev_max_backlog = 4096\n\
 net.ipv4.tcp_congestion_control = bbr\n\
-net.ipv4.tcp_fastopen = 3\n",
+net.ipv4.tcp_fastopen = 3\n\
+fs.file-max = 2097152\n",
         profile.as_str()
     )
+}
+
+/// Generates `/etc/tmpfiles.d/zenith-thp.conf` enabling low-latency Transparent HugePages defrag.
+pub fn generate_thp_tmpfiles() -> &'static str {
+    "# ZenithOS CachyOS-class Transparent HugePages defrag policy\n\
+w! /sys/kernel/mm/transparent_hugepage/defrag - - - - defer+madvise\n"
+}
+
+/// Reads the live CPU frequency governor from sysfs (or returns `"unknown"`).
+pub fn active_cpu_governor() -> String {
+    fs::read_to_string("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".into())
+}
+
+/// Reads the live active `sched_ext` scheduler ops name from sysfs, or `"EEVDF (in-kernel)"`.
+pub fn active_scx_scheduler() -> String {
+    let state = fs::read_to_string("/sys/kernel/sched_ext/state")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    if state == "enabled"
+        && let Ok(ops) = fs::read_to_string("/sys/kernel/sched_ext/root/ops")
+    {
+        let trimmed = ops.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    "EEVDF (in-kernel)".to_string()
+}
+
+/// Checks whether a systemd service unit is currently active (`systemctl is-active`).
+pub fn is_systemd_unit_active(unit: &str) -> bool {
+    Command::new("systemctl")
+        .args(["is-active", "--quiet", unit])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 
 /// Generates `/etc/systemd/zram-generator.conf` using zstd compression sized to detected RAM.

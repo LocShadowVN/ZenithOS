@@ -4,22 +4,23 @@ component ProfileCard inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
     in property <bool> selected;
+    in property <bool> enabled: true;
     callback clicked();
 
-    height: 76px;
+    height: 70px;
     border-radius: 12px;
-    background: selected ? #261C18 : (ta.has-hover ? #232B3D : #1E2534);
+    background: selected ? #261C18 : (ta.has-hover && enabled ? #232B3D : #1E2534);
     border-width: 1px;
     border-color: selected ? #E85D2A : #2A3347;
 
     VerticalLayout {
-        padding: 12px;
-        spacing: 4px;
+        padding: 10px;
+        spacing: 3px;
         alignment: center;
         Text {
             text: title;
             color: selected ? #F8FAFC : #E2E8F0;
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 700;
         }
         Text {
@@ -31,29 +32,75 @@ component ProfileCard inherits Rectangle {
     }
 
     ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SmallActionBtn inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> active-badge: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 34px;
+    min-width: 110px;
+    border-radius: 9px;
+    opacity: enabled ? 1.0 : 0.45;
+    background: primary
+        ? (ta.has-hover && enabled ? #F26B3A : #E85D2A)
+        : (active-badge ? #143026 : (ta.has-hover && enabled ? #283145 : #1E2534));
+    border-width: primary ? 0px : 1px;
+    border-color: active-badge ? #22C55E : #2A3347;
+
+    Text {
+        text: root.text;
+        color: active-badge ? #86EFAC : #F8FAFC;
+        font-size: 12px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
         clicked => { root.clicked(); }
     }
 }
 
 export component ControlWindow inherits Window {
-    title: "ZenithOS Control Center — Hardware & Hybrid Rust Isolation";
-    preferred-width: 960px;
-    preferred-height: 620px;
+    title: "ZenithOS Control Center — Hardware, sched_ext, Kernels & Rust Isolation";
+    preferred-width: 1040px;
+    preferred-height: 700px;
     background: #0F1117;
 
     in-out property <string> kernel-label: "linux-zenith";
     in-out property <int> isolation-score: 0;
     in-out property <string> selected-profile: "balanced";
+    in-out property <string> active-scx-label: "EEVDF (in-kernel)";
+    in-out property <string> active-gov-label: "unknown";
+    in-out property <bool> ananicy-active: false;
+    in-out property <bool> cachy-repo-enabled: false;
+    in-out property <string> cachy-repo-tier: "cachyos-v3";
+    in-out property <string> installed-kernels-text: "";
     in-out property <string> hw-summary: "";
     in-out property <string> isolation-layers-text: "";
     in-out property <string> profile-preview: "";
+    in-out property <string> action-status: "Ready — all controls apply live via Polkit.";
+    in-out property <bool> is-busy: false;
 
     callback select-profile(string);
+    callback apply-selected-profile();
+    callback switch-scheduler(string);
+    callback toggle-ananicy();
+    callback toggle-cachy-repo();
+    callback install-gpu-drivers();
     callback refresh-telemetry();
 
     VerticalLayout {
-        padding: 20px;
-        spacing: 16px;
+        padding: 18px;
+        spacing: 12px;
 
         // Top hero bar
         Rectangle {
@@ -63,33 +110,45 @@ export component ControlWindow inherits Window {
             border-color: #2A3347;
 
             HorizontalLayout {
-                padding: 18px;
-                spacing: 16px;
+                padding: 16px;
+                spacing: 14px;
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 4px;
                     Text {
                         text: "ZenithOS System Control Center";
                         color: #F1F5F9;
-                        font-size: 21px;
+                        font-size: 20px;
                         font-weight: 800;
                     }
                     Text {
-                        text: "Kernel: " + kernel-label + "  •  KDE Plasma 6  •  Btrfs Root";
-                        color: #94A3B8;
+                        text: "Kernel: " + kernel-label + "  •  SCX: " + active-scx-label + "  •  Governor: " + active-gov-label;
+                        color: #38BDF8;
                         font-size: 12px;
+                        font-weight: 600;
                     }
+                    Text {
+                        text: "Installed Kernels: " + installed-kernels-text;
+                        color: #94A3B8;
+                        font-size: 11px;
+                    }
+                }
+
+                SmallActionBtn {
+                    text: "Refresh";
+                    enabled: !is-busy;
+                    clicked => { refresh-telemetry(); }
                 }
 
                 // Isolation score badge
                 Rectangle {
-                    width: 170px;
+                    width: 150px;
                     border-radius: 12px;
                     background: #101520;
                     border-width: 1px;
                     border-color: isolation-score >= 60 ? #22C55E : #E85D2A;
                     VerticalLayout {
-                        padding: 10px;
+                        padding: 8px;
                         alignment: center;
                         Text {
                             text: "RUST ISOLATION";
@@ -101,7 +160,7 @@ export component ControlWindow inherits Window {
                         Text {
                             text: isolation-score + "%";
                             color: isolation-score >= 60 ? #22C55E : #E85D2A;
-                            font-size: 22px;
+                            font-size: 20px;
                             font-weight: 800;
                             horizontal-alignment: center;
                         }
@@ -110,14 +169,15 @@ export component ControlWindow inherits Window {
             }
         }
 
-        // Performance + sched_ext profile cards
+        // Performance + sched_ext profile cards + Apply Live CTA
         HorizontalLayout {
-            spacing: 12px;
+            spacing: 10px;
             ProfileCard {
                 horizontal-stretch: 1;
                 title: "Balanced";
                 subtitle: "Auto sched_ext + zram zstd";
                 selected: selected-profile == "balanced";
+                enabled: !is-busy;
                 clicked => { selected-profile = "balanced"; select-profile("balanced"); }
             }
             ProfileCard {
@@ -125,6 +185,7 @@ export component ControlWindow inherits Window {
                 title: "Gaming";
                 subtitle: "scx_lavd --performance + low latency";
                 selected: selected-profile == "gaming";
+                enabled: !is-busy;
                 clicked => { selected-profile = "gaming"; select-profile("gaming"); }
             }
             ProfileCard {
@@ -132,6 +193,7 @@ export component ControlWindow inherits Window {
                 title: "Performance";
                 subtitle: "scx_rusty/bpfland + max throughput";
                 selected: selected-profile == "performance";
+                enabled: !is-busy;
                 clicked => { selected-profile = "performance"; select-profile("performance"); }
             }
             ProfileCard {
@@ -139,13 +201,65 @@ export component ControlWindow inherits Window {
                 title: "Power Saver";
                 subtitle: "scx_lavd --powersave + EPP power";
                 selected: selected-profile == "powersaver";
+                enabled: !is-busy;
                 clicked => { selected-profile = "powersaver"; select-profile("powersaver"); }
+            }
+            VerticalLayout {
+                alignment: center;
+                SmallActionBtn {
+                    text: is-busy ? "Applying..." : "Apply Profile Live";
+                    primary: true;
+                    enabled: !is-busy;
+                    clicked => { apply-selected-profile(); }
+                }
+            }
+        }
+
+        // Live CachyOS-Class Scheduler, Ananicy-CPP, Drivers & Repo Bar
+        Rectangle {
+            border-radius: 12px;
+            background: #161B26;
+            border-width: 1px;
+            border-color: #2A3347;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Live sched_ext Switcher:"; color: #E2E8F0; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                    SmallActionBtn { text: "scx_lavd"; active-badge: active-scx-label == "lavd"; enabled: !is-busy; clicked => { switch-scheduler("scx_lavd"); } }
+                    SmallActionBtn { text: "scx_bpfland"; active-badge: active-scx-label == "bpfland"; enabled: !is-busy; clicked => { switch-scheduler("scx_bpfland"); } }
+                    SmallActionBtn { text: "scx_rusty"; active-badge: active-scx-label == "rusty"; enabled: !is-busy; clicked => { switch-scheduler("scx_rusty"); } }
+                    SmallActionBtn { text: "scx_flash"; active-badge: active-scx-label == "flash"; enabled: !is-busy; clicked => { switch-scheduler("scx_flash"); } }
+                    SmallActionBtn { text: "EEVDF / BORE"; active-badge: active-scx-label == "EEVDF (in-kernel)"; enabled: !is-busy; clicked => { switch-scheduler("eevdf"); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "CachyOS-Class Stack:"; color: #E2E8F0; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                    SmallActionBtn {
+                        text: ananicy-active ? "Ananicy-CPP: ON" : "Enable Ananicy-CPP";
+                        active-badge: ananicy-active;
+                        enabled: !is-busy;
+                        clicked => { toggle-ananicy(); }
+                    }
+                    SmallActionBtn {
+                        text: cachy-repo-enabled ? ("Repo: " + cachy-repo-tier + " ON") : ("Enable " + cachy-repo-tier);
+                        active-badge: cachy-repo-enabled;
+                        enabled: !is-busy;
+                        clicked => { toggle-cachy-repo(); }
+                    }
+                    SmallActionBtn {
+                        text: "Auto-Install GPU Drivers";
+                        enabled: !is-busy;
+                        clicked => { install-gpu-drivers(); }
+                    }
+                }
             }
         }
 
         // Main dashboard split
         HorizontalLayout {
-            spacing: 16px;
+            spacing: 14px;
             vertical-stretch: 1;
 
             Rectangle {
@@ -174,12 +288,13 @@ export component ControlWindow inherits Window {
                 VerticalLayout {
                     padding: 14px;
                     spacing: 8px;
-                    Text { text: "Hardware & Active Profile Tuning"; color: #38BDF8; font-size: 14px; font-weight: 700; }
+                    Text { text: "Hardware Telemetry & Live Execution Output"; color: #38BDF8; font-size: 14px; font-weight: 700; }
                     Text { text: hw-summary; color: #E2E8F0; font-size: 12px; wrap: word-wrap; }
                     Rectangle { height: 1px; background: #2A3347; }
+                    Text { text: action-status; color: #22C55E; font-size: 11px; font-weight: 600; wrap: word-wrap; }
                     ScrollView {
                         vertical-stretch: 1;
-                        Text { text: profile-preview; color: #94A3B8; font-size: 11px; wrap: word-wrap; }
+                        Text { text: profile-preview; color: #CBD5E1; font-size: 11px; wrap: word-wrap; }
                     }
                 }
             }

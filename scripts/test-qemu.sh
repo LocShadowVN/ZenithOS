@@ -1,14 +1,32 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
+# Interactive QEMU UEFI + KVM launcher for ZenithOS ISO & virtual NVMe install testing.
+# Usage:
+#   ./scripts/test-qemu.sh [path/to/zenithos.iso] [--no-gl] [--boot-disk]
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${ROOT_DIR}/out"
-ISO_FILE="${1:-$(ls -t "${OUT_DIR}"/*.iso 2>/dev/null | head -n 1 || true)}"
+ISO_FILE=""
+USE_GL=1
+BOOT_DISK=0
+
+for arg in "$@"; do
+  case "${arg}" in
+    --no-gl) USE_GL=0 ;;
+    --boot-disk) BOOT_DISK=1 ;;
+    *) ISO_FILE="${arg}" ;;
+  esac
+done
+
+if [[ "${BOOT_DISK}" -eq 0 && -z "${ISO_FILE}" ]]; then
+  ISO_FILE="$(ls -t "${OUT_DIR}"/*.iso 2>/dev/null | head -n 1 || true)"
+fi
+
 DISK_IMG="${ROOT_DIR}/work/zenith-test-nvme.qcow2"
 OVMF_VARS_LOCAL="${ROOT_DIR}/work/zenith-ovmf-vars.fd"
 
-if [[ -z "${ISO_FILE}" || ! -f "${ISO_FILE}" ]]; then
+if [[ "${BOOT_DISK}" -eq 0 && ( -z "${ISO_FILE}" || ! -f "${ISO_FILE}" ) ]]; then
   echo "No ISO found in ${OUT_DIR}. Run ./scripts/build-iso.sh first or pass an ISO path." >&2
   exit 1
 fi
@@ -42,7 +60,19 @@ else
   KVM_ARGS=(-cpu max)
 fi
 
-echo "Booting ZenithOS ISO in QEMU UEFI: ${ISO_FILE}"
+GPU_ARGS=(-device virtio-vga,xres=1440,yres=900 -display gtk)
+if [[ "${USE_GL}" -eq 1 ]]; then
+  GPU_ARGS=(-device virtio-vga-gl,xres=1440,yres=900 -display gtk,gl=on)
+fi
+
+CDROM_ARGS=()
+if [[ "${BOOT_DISK}" -eq 0 ]]; then
+  CDROM_ARGS=(-cdrom "${ISO_FILE}")
+  echo "Booting ZenithOS Live ISO in QEMU UEFI: ${ISO_FILE}"
+else
+  echo "Booting installed ZenithOS from virtual NVMe disk: ${DISK_IMG}"
+fi
+
 exec qemu-system-x86_64 \
   -machine q35 \
   "${KVM_ARGS[@]}" \
@@ -50,10 +80,9 @@ exec qemu-system-x86_64 \
   -m 4096 \
   -smp 4 \
   -device virtio-rng-pci \
-  -cdrom "${ISO_FILE}" \
+  "${CDROM_ARGS[@]}" \
   -drive "file=${DISK_IMG},if=none,id=nvme0,format=qcow2" \
   -device nvme,serial=zenith01,drive=nvme0 \
-  -device virtio-vga-gl \
-  -display gtk,gl=on \
+  "${GPU_ARGS[@]}" \
   -netdev user,id=net0 \
   -device virtio-net-pci,netdev=net0

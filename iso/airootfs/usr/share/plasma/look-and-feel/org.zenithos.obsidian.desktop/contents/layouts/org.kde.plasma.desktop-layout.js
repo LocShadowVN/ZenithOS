@@ -42,10 +42,12 @@ dock.hiding = "dodgewindows";
 var tasks = dock.addWidget("org.kde.plasma.icontasks");
 tasks.currentConfigGroup = ["General"];
 tasks.writeConfig("launchers", [
-    "applications:org.kde.dolphin.desktop",
-    "applications:Alacritty.desktop",
+    "applications:zenith-installer.desktop",
+    "applications:zenith-welcome.desktop",
     "applications:zenith-control.desktop",
     "applications:zenith-updater.desktop",
+    "applications:org.kde.dolphin.desktop",
+    "applications:Alacritty.desktop",
     "applications:systemsettings.desktop"
 ]);
 tasks.writeConfig("iconSpacing", 1);

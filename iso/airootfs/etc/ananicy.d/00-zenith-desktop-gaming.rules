@@ -1,0 +1,19 @@
+# ZenithOS CachyOS-class ananicy-cpp rules:
+# Keep Wayland compositor, PipeWire audio, and games silky smooth even under 100% compile load.
+{"name": "kwin_wayland", "type": "LowLatency_RT", "nice": -10, "ioclass": "realtime"}
+{"name": "plasmashell", "type": "Doc-View", "nice": -5}
+{"name": "pipewire", "type": "LowLatency_RT", "nice": -15, "ioclass": "realtime"}
+{"name": "pipewire-pulse", "type": "LowLatency_RT", "nice": -12, "ioclass": "realtime"}
+{"name": "wireplumber", "type": "LowLatency_RT", "nice": -12}
+{"name": "gamescope", "type": "Game", "nice": -6, "ioclass": "best-effort", "ionice": 0}
+{"name": "steam", "type": "Game", "nice": -2}
+{"name": "wineserver", "type": "Game", "nice": -5}
+{"name": "wine64-preloader", "type": "Game", "nice": -5}
+{"name": "scx_lavd", "type": "LowLatency_RT", "nice": -15}
+{"name": "scx_bpfland", "type": "LowLatency_RT", "nice": -15}
+{"name": "scx_rusty", "type": "LowLatency_RT", "nice": -15}
+{"name": "baloo_file", "type": "BG_CPUIO", "nice": 19, "ioclass": "idle"}
+{"name": "rustc", "type": "Heavy_CPU", "nice": 8}
+{"name": "cc1plus", "type": "Heavy_CPU", "nice": 8}
+{"name": "clang", "type": "Heavy_CPU", "nice": 8}
+{"name": "makepkg", "type": "BG_CPUIO", "nice": 10}

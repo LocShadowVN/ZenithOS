@@ -15,6 +15,10 @@ on:
       - "kernel/userspace-isolation/zenith-ebpf-guard/**"
   workflow_dispatch:
 
+concurrency:
+  group: ebpf-lsm-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-verify-ebpf:
     name: Build Aya eBPF LSM ELF & Verify EM_BPF Sections
@@ -31,6 +35,11 @@ jobs:
         run: |
           rustup toolchain install nightly --component rust-src
           rustup toolchain install stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "kernel/userspace-isolation/zenith-ebpf-lsm -> target"
+          prefix-key: "ebpf-lsm"
 
       - name: Install prebuilt bpf-linker (avoids host -lLLVM mismatch)
         uses: taiki-e/install-action@v2

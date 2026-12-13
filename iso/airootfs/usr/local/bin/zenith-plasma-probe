@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Verifies that KDE Plasma 6 Wayland (kwin_wayland + plasmashell) is genuinely running
+# and emits a telemetry marker for automated QEMU visual UI verification.
+set -euo pipefail
+
+for _ in $(seq 1 30); do
+  if pgrep -x kwin_wayland >/dev/null 2>&1 && pgrep -x plasmashell >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+
+KWIN_OK="no"
+PLASMA_OK="no"
+pgrep -x kwin_wayland >/dev/null 2>&1 && KWIN_OK="yes"
+pgrep -x plasmashell >/dev/null 2>&1 && PLASMA_OK="yes"
+
+MSG="[ZENITH-PLASMA-UI-READY] kernel=$(uname -r) wayland=${WAYLAND_DISPLAY:-none} kwin=${KWIN_OK} plasmashell=${PLASMA_OK}"
+logger -t zenith-plasma-probe "${MSG}" || true
+if [[ -w /dev/ttyS0 ]]; then
+  echo "${MSG}" > /dev/ttyS0 || true
+fi

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>ZenithOS</vendor>
+  <vendor_url>https://github.com/LocShadowVN/ZenithOS</vendor_url>
+
+  <action id="org.zenithos.installer">
+    <description>Install ZenithOS to target storage</description>
+    <message>Authentication is required to partition disks and install ZenithOS.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/zenith-installer</annotate>
+  </action>
+
+  <action id="org.zenithos.hwd">
+    <description>Apply ZenithOS hardware, scheduler, driver, and repository configuration</description>
+    <message>Authentication is required to apply ZenithOS hardware and kernel optimizations.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/zenith-hwd</annotate>
+  </action>
+
+  <action id="org.zenithos.updater">
+    <description>Run transactional Btrfs update or snapshot rollback</description>
+    <message>Authentication is required to update ZenithOS or manage Btrfs snapshots.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/zenith-updater</annotate>
+  </action>
+
+  <action id="org.zenithos.scx">
+    <description>Manage ZenithOS Rust sched_ext CPU scheduler</description>
+    <message>Authentication is required to configure the active sched_ext CPU scheduler.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/scx-zenith</annotate>
+  </action>
+
+  <action id="org.zenithos.ebpf">
+    <description>Manage ZenithOS Aya eBPF LSM security policy</description>
+    <message>Authentication is required to attach or modify ZenithOS eBPF LSM hooks.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/zenith-ebpf-guard</annotate>
+  </action>
+</policyconfig>

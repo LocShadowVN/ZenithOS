@@ -1,11 +1,12 @@
 # ZenithOS Live ISO Package List (x86_64)
 # Base Arch Linux + Btrfs + Hardware Microcode + KDE Plasma 6 + Pragmatic Rust Userland
 
-# Core Base & Live Boot
+# Core Base & Live Boot (ZenithOS BORE + Rust Kernel by default)
 base
 archlinux-keyring
 arch-install-scripts
-linux
+linux-zenith
+linux-zenith-headers
 linux-firmware
 sof-firmware
 wireless-regdb
@@ -27,8 +28,11 @@ cryptsetup
 zram-generator
 pacman-contrib
 flatpak
+gawk
+curl
 sudo
 polkit
+polkit-qt6
 networkmanager
 iwd
 bluez
@@ -36,9 +40,10 @@ bluez-utils
 pipewire
 pipewire-pulse
 pipewire-alsa
+pipewire-jack
 wireplumber
 
-# KDE Plasma 6 Desktop & Visual Polish
+# KDE Plasma 6 Wayland Desktop & Visual Polish
 plasma-desktop
 plasma-workspace
 plasma-nm
@@ -49,10 +54,15 @@ polkit-kde-agent
 kscreen
 kio-extras
 kwallet-pam
+kwayland
+layer-shell-qt
+xorg-xwayland
+qt6-wayland
 sddm
 sddm-kcm
 qt6-svg
 breeze
+breeze-icons
 breeze-gtk
 kvantum
 dolphin
@@ -61,24 +71,34 @@ kate
 ark
 spectacle
 gwenview
+kdialog
+xdg-desktop-portal
 xdg-desktop-portal-kde
 plymouth
 noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji
+ttf-dejavu
 ttf-jetbrains-mono-nerd
 inter-font
 
-# GPU & Wayland Acceleration
+# GPU, Wayland & QEMU Software/Hardware Vulkan Acceleration
 mesa
 vulkan-icd-loader
 vulkan-radeon
 vulkan-intel
 vulkan-virtio
+vulkan-swrast
 egl-wayland
 
-# Hybrid Rust Isolation & Pragmatic Full-Rust Userland
+# CachyOS-Class Performance, Gaming & Hybrid Rust Userland
 scx-scheds
+ananicy-cpp
+irqbalance
+gamemode
+mangohud
+gamescope
+fastfetch
 sudo-rs
 ntpd-rs
 uutils-coreutils

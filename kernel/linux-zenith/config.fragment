@@ -1,27 +1,29 @@
-# ZenithOS Hybrid Rust Kernel Kconfig Fragment (Linux 6.12+)
-# Goal: Enable Rust-for-Linux in Ring 0 + microkernel-style Ring 3 offloading
-# (sched_ext, ublk io_uring block drivers, FUSE passthrough, Aya eBPF LSM)
+# ZenithOS CachyOS-Class Hybrid Rust Kernel Reference Fragment (Linux 6.18 LTS + BORE)
+# Applied programmatically via scripts/config in PKGBUILD on top of CachyOS 6.18 Arch config.
 
-# --- 1. Rust-for-Linux (Ring 0 Memory-Safe Drivers & Modules) ---
+# --- 1. CachyOS Sauce & BORE CPU Scheduler (2011+ x86-64-v2 universal default) ---
+CONFIG_CACHY=y
+CONFIG_SCHED_BORE=y
+CONFIG_X86_64_VERSION=2
+CONFIG_PREEMPT_DYNAMIC=y
+CONFIG_PREEMPT=y
+CONFIG_HZ_1000=y
+CONFIG_NO_HZ_IDLE=y
+CONFIG_TRANSPARENT_HUGEPAGE_ALWAYS=y
+
+# --- 2. Rust-for-Linux (Ring 0 Memory-Safe Drivers & Modules) ---
+# CONFIG_MODVERSIONS is not set
 CONFIG_RUST=y
 CONFIG_RUST_OVERFLOW_CHECKS=y
-CONFIG_SAMPLES=y
-CONFIG_SAMPLES_RUST=y
-CONFIG_SAMPLE_RUST_MINIMAL=m
-CONFIG_BLK_DEV_RUST_NULL=m
 
-# --- 2. Crash-Isolated Ring 3 Subsystems (Monolithic Mitigation) ---
-# Userspace CPU schedulers in Rust (scx_lavd / scx_bpfland / scx_rusty) with safe EEVDF fallback
+# --- 3. Crash-Isolated Ring 3 Subsystems (Monolithic Mitigation) ---
 CONFIG_SCHED_CLASS_EXT=y
-# io_uring userspace block drivers (offload block/storage drivers out of Ring 0)
 CONFIG_IO_URING=y
 CONFIG_BLK_DEV_UBLK=y
-# High-performance userspace filesystems with passthrough I/O
 CONFIG_FUSE_FS=y
 CONFIG_FUSE_PASSTHROUGH=y
-CONFIG_VIRTIO_FS=m
 
-# --- 3. Verified eBPF & Security LSM Sandbox (Aya Rust eBPF) ---
+# --- 4. Verified eBPF & Security LSM Sandbox (Aya Rust eBPF + bpf_d_path) ---
 CONFIG_BPF=y
 CONFIG_BPF_SYSCALL=y
 CONFIG_BPF_JIT=y
@@ -29,26 +31,17 @@ CONFIG_BPF_JIT_ALWAYS_ON=y
 CONFIG_BPF_LSM=y
 CONFIG_DEBUG_INFO_BTF=y
 CONFIG_DEBUG_INFO_BTF_MODULES=y
+CONFIG_SECURITY_PATH=y
 CONFIG_SECURITY_LANDLOCK=y
 CONFIG_SECURITY_YAMA=y
 CONFIG_LSM="landlock,lockdown,yama,integrity,apparmor,bpf"
 
-# --- 4. Default Btrfs + ZRAM Zstd Storage Stack ---
+# --- 5. Default Btrfs + ZRAM Zstd + TCP BBRv3 ---
 CONFIG_BTRFS_FS=y
 CONFIG_BTRFS_FS_POSIX_ACL=y
-CONFIG_ZRAM=m
 CONFIG_ZRAM_BACKEND_ZSTD=y
 CONFIG_ZRAM_DEF_COMP_ZSTD=y
-CONFIG_ZSTD_COMPRESS=y
-CONFIG_ZSTD_DECOMPRESS=y
-
-# --- 5. Desktop Responsiveness & Hardware Tuning ---
-CONFIG_PREEMPT=y
-CONFIG_HZ_1000=y
-CONFIG_TICK_CPU_ACCOUNTING=n
-CONFIG_NO_HZ_FULL=n
-CONFIG_NO_HZ_IDLE=y
-CONFIG_LTO_CLANG_THIN=y
 CONFIG_TCP_CONG_BBR=y
 CONFIG_DEFAULT_BBR=y
 CONFIG_NET_SCH_FQ=y
+CONFIG_DEFAULT_FQ=y

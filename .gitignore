@@ -6,6 +6,7 @@ kernel/userspace-isolation/zenith-ebpf-lsm/target/
 /out
 /work
 /pkg-out
+/.ci-cache
 packaging/*/src/
 packaging/*/pkg/
 iso/airootfs/usr/bin/zenith-installer

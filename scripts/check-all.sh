@@ -8,9 +8,12 @@ cd "${ROOT_DIR}"
 echo "[1/4] Checking shell scripts, PKGBUILDs, and GPL-3.0 license..."
 test -f LICENSE && grep -q "GNU GENERAL PUBLIC LICENSE" LICENSE
 bash -n scripts/build-iso.sh scripts/test-qemu.sh scripts/smoke-test-qemu.sh scripts/check-all.sh
-bash -n iso/profiledef.sh iso/airootfs/usr/local/bin/zenith-rust-userland-check iso/airootfs/usr/local/bin/zenith-live-init
+bash -n iso/profiledef.sh iso/airootfs/usr/local/bin/zenith-rust-userland-check iso/airootfs/usr/local/bin/zenith-live-init iso/airootfs/usr/local/bin/zenith-plasma-probe
 test -L iso/airootfs/etc/systemd/system/display-manager.service
 test -L iso/airootfs/etc/systemd/system/default.target
+test -L iso/airootfs/etc/systemd/system/multi-user.target.wants/zenith-scx.service
+test -L iso/airootfs/etc/systemd/system/multi-user.target.wants/ananicy-cpp.service
+test -L iso/airootfs/etc/systemd/system/multi-user.target.wants/irqbalance.service
 bash -n kernel/linux-zenith/PKGBUILD packaging/zenith-core-tools/PKGBUILD packaging/zenith-kde-theme/PKGBUILD packaging/zenith-mirrorlist/PKGBUILD packaging/zenith-keyring/PKGBUILD
 
 echo "[2/4] Validating KDE Plasma 6 theme JSON, SVG, and SDDM QML assets..."
@@ -28,8 +31,13 @@ for svg in [
     "iso/airootfs/usr/share/pixmaps/zenithos-logo.svg",
     "iso/airootfs/usr/share/wallpapers/ZenithObsidian/contents/images/3840x2160.svg",
     "iso/airootfs/usr/share/Kvantum/ZenithObsidian/ZenithObsidian.svg",
+    "iso/airootfs/usr/share/polkit-1/actions/org.zenithos.policy",
 ]:
     ET.parse(svg)
+for raw in pathlib.Path("iso/airootfs/etc/ananicy.d/00-zenith-desktop-gaming.rules").read_text().splitlines():
+    line = raw.strip()
+    if line and not line.startswith("#"):
+        json.loads(line)
 qml = pathlib.Path("iso/airootfs/usr/share/sddm/themes/zenith/Main.qml").read_text()
 assert "sddm.login(" in qml and "import QtQuick" in qml
 print("KDE Plasma 6 / Kvantum / SDDM assets verified.")
@@ -40,6 +48,10 @@ cargo test --workspace --offline
 
 echo "[4/4] Running safe dry-run CLI smoke tests..."
 cargo run --offline -q -p zenith-hw -- status
+cargo run --offline -q -p zenith-hw -- drivers >/dev/null
+cargo run --offline -q -p zenith-hw -- scheduler scx_lavd >/dev/null
+cargo run --offline -q -p zenith-hw -- ananicy status >/dev/null
+cargo run --offline -q -p zenith-hw -- cachyos-repo status >/dev/null
 cargo run --offline -q -p zenith-installer -- --headless --dry-run true --disk /dev/vda --hostname zenith --username dev >/dev/null
 cargo run --offline -q -p zenith-updater -- --dry-run true upgrade >/dev/null
 cargo run --offline -q -p zenith-control -- --headless

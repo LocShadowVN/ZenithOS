@@ -53,4 +53,18 @@ package() {
 
   install -Dm755 iso/airootfs/usr/local/bin/zenith-rust-userland-check \
     "${pkgdir}/usr/bin/zenith-rust-userland-check"
+
+  # Polkit actions & CachyOS-class performance tuning configs
+  install -Dm644 iso/airootfs/usr/share/polkit-1/actions/org.zenithos.policy \
+    "${pkgdir}/usr/share/polkit-1/actions/org.zenithos.policy"
+  install -Dm644 iso/airootfs/etc/tmpfiles.d/zenith-thp.conf \
+    "${pkgdir}/usr/lib/tmpfiles.d/zenith-thp.conf"
+  install -Dm644 iso/airootfs/etc/security/limits.d/20-zenith-audio.conf \
+    "${pkgdir}/etc/security/limits.d/20-zenith-audio.conf"
+  install -Dm644 iso/airootfs/etc/udev/rules.d/99-zenith-cpu-dma-latency.rules \
+    "${pkgdir}/usr/lib/udev/rules.d/99-zenith-cpu-dma-latency.rules"
+  install -Dm644 iso/airootfs/etc/ananicy.d/00-zenith-desktop-gaming.rules \
+    "${pkgdir}/etc/ananicy.d/00-zenith-desktop-gaming.rules"
+  install -Dm644 iso/airootfs/etc/pipewire/pipewire.conf.d/10-zenith-lowlatency.conf \
+    "${pkgdir}/etc/pipewire/pipewire.conf.d/10-zenith-lowlatency.conf"
 }

@@ -159,11 +159,18 @@ fn run_gui(hw: HardwareProfile) -> Result<()> {
         }
     });
 
+    ui.on_open_installer(|| {
+        let _ = Command::new("zenith-installer")
+            .args(["--dry-run", "false"])
+            .spawn();
+    });
     ui.on_open_control(|| {
         let _ = Command::new("zenith-control").spawn();
     });
     ui.on_open_updater(|| {
-        let _ = Command::new("zenith-updater").arg("--gui").spawn();
+        let _ = Command::new("zenith-updater")
+            .args(["--gui", "--dry-run", "false"])
+            .spawn();
     });
 
     let ui_weak = ui.as_weak();
@@ -189,9 +196,26 @@ fn run_gui(hw: HardwareProfile) -> Result<()> {
         }
         let flathub = ui.get_enable_flathub();
         let scx = ui.get_enable_scx();
+        let cachy_repo = ui.get_enable_cachy_repo();
+        let drivers = ui.get_install_drivers();
         let dry = ui.get_dry_run_mode();
 
-        let cmds = build_setup_commands(&selected, flathub, scx, &hw);
+        let mut cmds = build_setup_commands(&selected, flathub, scx, &hw);
+        if cachy_repo {
+            cmds.insert(
+                0,
+                zenith_core::exec::CommandSpec::elevated(
+                    "/usr/bin/zenith-hwd",
+                    ["cachyos-repo", "enable"],
+                ),
+            );
+        }
+        if drivers {
+            cmds.push(zenith_core::exec::CommandSpec::elevated(
+                "/usr/bin/zenith-hwd",
+                ["drivers", "--install"],
+            ));
+        }
         if cmds.is_empty() {
             ui.set_status_text("Select at least one bundle or option first.".into());
             return;

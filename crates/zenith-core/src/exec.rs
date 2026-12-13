@@ -36,6 +36,23 @@ impl CommandSpec {
         self
     }
 
+    /// Builds a privileged command using `pkexec` when non-root, or direct execution when root.
+    pub fn elevated(
+        program: impl Into<String>,
+        args: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        let prog = program.into();
+        let arg_vec: Vec<String> = args.into_iter().map(Into::into).collect();
+        if is_effective_root() {
+            Self::new(prog, arg_vec)
+        } else {
+            let mut full = Vec::with_capacity(arg_vec.len() + 1);
+            full.push(prog);
+            full.extend(arg_vec);
+            Self::new("pkexec", full)
+        }
+    }
+
     /// Formats the command as a readable shell line for logging and dry-run plans.
     pub fn display_line(&self) -> String {
         let base = if self.args.is_empty() {
@@ -56,6 +73,22 @@ impl CommandSpec {
 pub struct StreamLine {
     pub is_stderr: bool,
     pub line: String,
+}
+
+/// Returns true when the current process runs as effective UID 0 (`root`).
+pub fn is_effective_root() -> bool {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines().find_map(|line| {
+                let rest = line.strip_prefix("Uid:")?;
+                let mut parts = rest.split_whitespace();
+                let _real = parts.next()?;
+                let effective = parts.next()?;
+                Some(effective == "0")
+            })
+        })
+        .unwrap_or(false)
 }
 
 /// Output returned by running a [`CommandSpec`].

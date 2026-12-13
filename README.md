@@ -18,12 +18,13 @@ ZenithOS combines the rolling-release ecosystem and performance of Arch Linux wi
 | `crates/zenith-core` | Shared pure-Rust OS library (hardware probing, streaming exec with redacted stdin, Btrfs engine, Ring 0/Ring 3 isolation audit, sysctl/zram, ALPM DB) |
 | `crates/zenith-installer` | Custom Rust + Slint GUI/CLI OS installer with live streaming logs, progress bar, input validation, LUKS2 + Btrfs subvolumes, `blkid` UUID fstab/Limine generation, `mkinitcpio` & baseline snapshot |
 | `crates/zenith-updater` | Transactional Btrfs snapshot-before-update manager & rollback center with live streaming logs, atomic `/boot/limine.conf` updates, and automatic Btrfs rollback on upgrade failure |
-| `crates/zenith-hw` | Hardware optimization & isolation daemon (`zenith-hwd`): zram, CPU EPP, I/O schedulers, `sched_ext` lifecycle |
-| `crates/zenith-control` | Unified Rust + Slint Control Center for hardware profiles, Rust isolation score & `/dev/zenith_guard` telemetry |
-| `kernel/linux-zenith` | Custom Arch `PKGBUILD` & Kconfig fragment (`CONFIG_RUST=y`, `SCHED_CLASS_EXT`, `BLK_DEV_UBLK`, `BPF_LSM`, ThinLTO, x86-64-v3) |
+| `crates/zenith-hw` | CachyOS `chwd`-class hardware optimization, GPU driver auto-installer, live `sched_ext`/`ananicy-cpp` controller & `x86-64-v3`/`v4`/`znver4` CachyOS repo manager (`zenith-hwd`) |
+| `crates/zenith-control` | Unified Rust + Slint Control Center with live Polkit profile apply, `sched_ext` switcher, `ananicy-cpp` toggle, GPU driver installer, CachyOS repo onboarding & Rust isolation telemetry |
+| `crates/zenith-welcome` | First-boot & Live ISO Welcome hub with 1-click Gaming/Dev/Creator stacks, CachyOS repo/driver setup, and direct `Install ZenithOS` launcher |
+| `kernel/linux-zenith` | Custom Arch `PKGBUILD` built on CachyOS 6.18 LTS + **BORE scheduler** + `CONFIG_RUST=y` + `SCHED_CLASS_EXT` + `BLK_DEV_UBLK` + `BPF_LSM` + BBRv3 + `x86-64-v3` |
 | `kernel/rust-modules/zenith_guard` | Zero-`unsafe` Ring 0 Rust-for-Linux kernel module exposing `/dev/zenith_guard` telemetry + DKMS recipe |
 | `kernel/userspace-isolation/zenith-ebpf-common` | Shared `#![no_std]` `#[repr(C)]` BPF map ABI and verifier-safe path prefix matcher |
-| `kernel/userspace-isolation/zenith-ebpf-lsm` | Pure-Rust Aya eBPF LSM program (`bpfel-unknown-none`) protecting `/.snapshots`, `/boot/limine.conf`, `/etc/sudoers`, and dynamic module loading |
+| `kernel/userspace-isolation/zenith-ebpf-lsm` | Pure-Rust Aya eBPF LSM program (`bpfel-unknown-none`) using kernel `bpf_d_path()` on `path_truncate`/`path_unlink`/`path_rmdir` + `kernel_module_request` to protect `/.snapshots`, `/boot/limine.conf`, `/etc/sudoers` |
 | `kernel/userspace-isolation/zenith-ebpf-guard` | Ring 3 eBPF policy compiler, LSM decision simulator, and pure-Rust `EM_BPF` ELF verifier |
 | `kernel/userspace-isolation/zenith-ublk` | Ring 3 crash-isolated Rust `ublk` userspace block driver implementing Linux `ublk_cmd.h` ABI + per-4KiB integrity checksum backend |
 | `kernel/userspace-isolation/scx-zenith` | Supervisor for Ring 3 `sched_ext` Rust CPU schedulers (`scx_lavd`, `scx_bpfland`, `scx_rusty`) with automatic EEVDF fallback |

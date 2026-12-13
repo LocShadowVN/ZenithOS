@@ -92,14 +92,17 @@ export component WelcomeWindow inherits Window {
     in-out property <bool> select-creator: false;
     in-out property <bool> enable-flathub: true;
     in-out property <bool> enable-scx: true;
+    in-out property <bool> enable-cachy-repo: false;
+    in-out property <bool> install-drivers: false;
     in-out property <bool> dry-run-mode: false;
     in-out property <bool> show-on-startup: true;
     in-out property <bool> is-busy: false;
     in-out property <float> progress-percent: 0.0;
-    in-out property <string> status-text: "Select your software bundles and click Apply Setup.";
+    in-out property <string> status-text: "Select your software stacks or CachyOS optimizations and click Apply Setup.";
     in-out property <string> output-log: "";
 
     callback apply-setup();
+    callback open-installer();
     callback open-control();
     callback open-updater();
     callback toggle-autostart(bool);
@@ -127,8 +130,12 @@ export component WelcomeWindow inherits Window {
                 VerticalLayout {
                     spacing: 8px;
                     alignment: center;
-                    ActionBtn { text: "Control Center"; primary: false; clicked => { open-control(); } }
-                    ActionBtn { text: "Btrfs Updater"; primary: false; clicked => { open-updater(); } }
+                    ActionBtn { text: "Install ZenithOS"; primary: true; clicked => { open-installer(); } }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ActionBtn { text: "Control Center"; primary: false; clicked => { open-control(); } }
+                        ActionBtn { text: "Btrfs Updater"; primary: false; clicked => { open-updater(); } }
+                    }
                 }
             }
         }
@@ -172,10 +179,12 @@ export component WelcomeWindow inherits Window {
 
         // Quick Toggles
         HorizontalLayout {
-            spacing: 16px;
-            CheckBox { text: "Enable Flathub (Flatpak)"; checked <=> enable-flathub; enabled: !is-busy; }
-            CheckBox { text: "Activate Rust sched_ext scheduler"; checked <=> enable-scx; enabled: !is-busy; }
-            CheckBox { text: "Dry-run preview"; checked <=> dry-run-mode; enabled: !is-busy; }
+            spacing: 14px;
+            CheckBox { text: "Enable Flathub"; checked <=> enable-flathub; enabled: !is-busy; }
+            CheckBox { text: "Rust sched_ext + Ananicy"; checked <=> enable-scx; enabled: !is-busy; }
+            CheckBox { text: "CachyOS v3/v4 Repo"; checked <=> enable-cachy-repo; enabled: !is-busy; }
+            CheckBox { text: "Auto GPU Drivers"; checked <=> install-drivers; enabled: !is-busy; }
+            CheckBox { text: "Dry-run"; checked <=> dry-run-mode; enabled: !is-busy; }
             Rectangle { horizontal-stretch: 1; }
             CheckBox {
                 text: "Show on login";

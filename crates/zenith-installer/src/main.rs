@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 mod plan;
 
+use std::io::Read;
+
 use anyhow::Result;
 use clap::Parser;
 use plan::{InstallConfig, InstallPlan};
-use zenith_core::exec::{DryRunRunner, SystemRunner};
+use zenith_core::exec::{
+    CommandRunner, CommandSpec, DryRunRunner, StreamLine, SystemRunner, is_effective_root,
+};
 use zenith_core::hardware::HardwareProfile;
 
 #[cfg(feature = "gui")]
@@ -19,6 +23,10 @@ struct Cli {
     /// Run in headless CLI mode without opening a GUI window.
     #[arg(long)]
     headless: bool,
+
+    /// Execute an `InstallConfig` JSON payload read securely from stdin (used by Polkit GUI backend).
+    #[arg(long)]
+    exec_json_stdin: bool,
 
     /// Safe dry-run mode (never modifies disks).
     #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
@@ -68,6 +76,23 @@ struct Cli {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let hw = HardwareProfile::detect();
+
+    if cli.exec_json_stdin {
+        let mut raw = String::new();
+        std::io::stdin().read_to_string(&mut raw)?;
+        let cfg: InstallConfig = serde_json::from_str(&raw)?;
+        cfg.validate()?;
+        let plan = InstallPlan::build(&cfg, &hw);
+        let runner = SystemRunner;
+        let count = plan.execute_streaming(&runner, cfg.dry_run, &mut |ev| {
+            println!(
+                "ZENITH_PROGRESS|{:.1}|{}|{}",
+                ev.percent, ev.phase, ev.log_line
+            );
+        })?;
+        println!("ZENITH_PROGRESS|100.0|Done|Installation completed cleanly ({count} steps).");
+        return Ok(());
+    }
 
     if cli.headless {
         let cfg = InstallConfig {
@@ -257,9 +282,55 @@ fn run_gui(hw: HardwareProfile, cli: Cli) -> Result<()> {
             let result = if dry_run {
                 let runner = DryRunRunner::new();
                 plan.execute_streaming(&runner, true, &mut on_event)
-            } else {
+            } else if is_effective_root() {
                 let runner = SystemRunner;
                 plan.execute_streaming(&runner, false, &mut on_event)
+            } else {
+                // Delegate privileged install cleanly via Polkit (`pkexec`) while GUI stays native on Wayland.
+                match serde_json::to_string(&cfg) {
+                    Ok(payload) => {
+                        let exe = std::env::current_exe()
+                            .ok()
+                            .and_then(|p| p.to_str().map(String::from))
+                            .unwrap_or_else(|| "/usr/bin/zenith-installer".to_string());
+                        let spec =
+                            CommandSpec::elevated(exe, ["--exec-json-stdin"]).with_stdin(payload);
+                        let mut step_counter = 0usize;
+                        let mut stream_cb = |sl: StreamLine| {
+                            if let Some(rest) = sl.line.strip_prefix("ZENITH_PROGRESS|") {
+                                let mut parts = rest.splitn(3, '|');
+                                let pct = parts
+                                    .next()
+                                    .and_then(|s| s.parse::<f32>().ok())
+                                    .unwrap_or(50.0);
+                                let phase = parts.next().unwrap_or("Installing").to_string();
+                                let msg = parts.next().unwrap_or("").to_string();
+                                step_counter += 1;
+                                on_event(plan::InstallProgress {
+                                    step_index: step_counter,
+                                    total_steps: plan.steps.len(),
+                                    percent: pct,
+                                    phase,
+                                    log_line: msg,
+                                    is_stderr: sl.is_stderr,
+                                });
+                            } else {
+                                on_event(plan::InstallProgress {
+                                    step_index: step_counter,
+                                    total_steps: plan.steps.len(),
+                                    percent: 50.0,
+                                    phase: "Installing".into(),
+                                    log_line: sl.line,
+                                    is_stderr: sl.is_stderr,
+                                });
+                            }
+                        };
+                        SystemRunner
+                            .run_streaming(&spec, &mut stream_cb)
+                            .map(|_| plan.steps.len())
+                    }
+                    Err(e) => Err(zenith_core::ZenithError::InvalidConfig(e.to_string())),
+                }
             };
 
             let ui_done = worker_ui.clone();

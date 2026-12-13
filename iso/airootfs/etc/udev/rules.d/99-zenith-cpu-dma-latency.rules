@@ -1,0 +1,2 @@
+# Allow PipeWire & audio group low-latency CPU DMA access
+DEVPATH=="/devices/virtual/misc/cpu_dma_latency", OWNER="root", GROUP="audio", MODE="0660"
