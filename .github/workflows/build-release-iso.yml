@@ -208,12 +208,7 @@ jobs:
               else
                 echo "==> kernel_mode=prebuilt-cachyos-bore: fetching prebuilt CachyOS 7.3 BORE + Rust kernel (x86-64 2011+) in ~3s..."
                 rm -f /workspace/iso/airootfs/etc/mkinitcpio.d/linux.preset /workspace/iso/airootfs/etc/mkinitcpio.d/linux-zenith.preset
-                cat >> /etc/pacman.conf <<EOF
-
-[cachyos]
-SigLevel = Optional TrustAll
-Server = https://mirror.cachyos.org/repo/\$arch/\$repo
-EOF
+                printf "\n[cachyos]\nSigLevel = Optional TrustAll\nServer = https://mirror.cachyos.org/repo/\$arch/\$repo\n" >> /etc/pacman.conf
                 pacman -Syw --noconfirm --nodeps --nodeps --cachedir /workspace/pkg-out linux-cachyos-bore linux-cachyos-bore-headers
               fi
 
