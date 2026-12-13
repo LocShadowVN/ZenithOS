@@ -1,0 +1,3 @@
+ALL_kver="/boot/vmlinuz-linux-cachyos-bore"
+PRESETS=('archiso')
+archiso_image="/boot/initramfs-linux-cachyos-bore.img"

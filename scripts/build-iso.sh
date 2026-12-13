@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Builds ZenithOS Rust binaries, Arch packages, optional linux-zenith BORE/Rust kernel,
 # embedded [zenith-local] repo, and bootable KDE Plasma 6 Live ISO.
-# Set ZENITH_BUILD_KERNEL=false to use stock Arch `linux` for faster local iteration.
+# Set ZENITH_KERNEL_MODE=prebuilt-cachyos-bore (default, fast) | build-linux-zenith | stock-arch
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,15 +10,15 @@ WORK_DIR="${ROOT_DIR}/work"
 OUT_DIR="${ROOT_DIR}/out"
 PKG_OUT="${ROOT_DIR}/pkg-out"
 ISO_PROFILE="${ROOT_DIR}/iso"
-BUILD_KERNEL="${ZENITH_BUILD_KERNEL:-true}"
+KERNEL_MODE="${ZENITH_KERNEL_MODE:-prebuilt-cachyos-bore}"
 
 mkdir -p "${OUT_DIR}" "${PKG_OUT}"
 
 build_via_container() {
   local runtime="$1"
-  echo "[1/2] Building ZenithOS packages & Live ISO inside privileged ${runtime} (archlinux:latest, BUILD_KERNEL=${BUILD_KERNEL})..."
+  echo "[1/2] Building ZenithOS packages & Live ISO inside privileged ${runtime} (archlinux:latest, KERNEL_MODE=${KERNEL_MODE})..."
   "${runtime}" run --rm --privileged \
-    -e BUILD_KERNEL="${BUILD_KERNEL}" \
+    -e KERNEL_MODE="${KERNEL_MODE}" \
     -e HOST_UID="$(id -u)" \
     -e HOST_GID="$(id -g)" \
     -v "${ROOT_DIR}:/workspace" \
@@ -43,17 +43,32 @@ build_via_container() {
       done
 
       for pkg in zenith-core-tools zenith-kde-theme zenith-mirrorlist zenith-keyring; do
-        su - builder -c "cd /workspace/packaging/${pkg} && makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/pkg-out/"
+        su - builder -c "cd /workspace/packaging/${pkg} && ZENITH_SKIP_CARGO_BUILD=1 makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/pkg-out/"
       done
 
-      if [[ "${BUILD_KERNEL}" == "true" ]]; then
-        pacman -S --noconfirm bc rust-bindgen clang cpio libelf lld llvm pahole perl python rust-src xz zstd
+      if [[ "${KERNEL_MODE}" == "build-linux-zenith" ]]; then
+        pacman -S --noconfirm --needed bc rust-bindgen clang cpio libelf lld llvm openssl pahole perl python rust-src xxhash xz zstd
         su - builder -c "cd /workspace/kernel/linux-zenith && makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/pkg-out/"
-      else
-        sed -i "/^linux-zenith-headers$/d; s/^linux-zenith$/linux/" /workspace/iso/packages.x86_64
-        sed -i "s/vmlinuz-linux-zenith/vmlinuz-linux/g; s/initramfs-linux-zenith.img/initramfs-linux.img/g" \
+        rm -f /workspace/iso/airootfs/etc/mkinitcpio.d/linux.preset /workspace/iso/airootfs/etc/mkinitcpio.d/linux-cachyos-bore.preset
+        sed -i "s/^linux-cachyos-bore-headers$/linux-zenith-headers/; s/^linux-cachyos-bore$/linux-zenith/" /workspace/iso/packages.x86_64
+        sed -i "s/vmlinuz-linux-cachyos-bore/vmlinuz-linux-zenith/g; s/initramfs-linux-cachyos-bore.img/initramfs-linux-zenith.img/g" \
           /workspace/iso/efiboot/loader/entries/01-zenith-x86_64-linux.conf \
           /workspace/iso/syslinux/syslinux.cfg
+      elif [[ "${KERNEL_MODE}" == "stock-arch" ]]; then
+        rm -f /workspace/iso/airootfs/etc/mkinitcpio.d/linux-zenith.preset /workspace/iso/airootfs/etc/mkinitcpio.d/linux-cachyos-bore.preset
+        sed -i "/^linux-cachyos-bore-headers$/d; s/^linux-cachyos-bore$/linux/" /workspace/iso/packages.x86_64
+        sed -i "s/vmlinuz-linux-cachyos-bore/vmlinuz-linux/g; s/initramfs-linux-cachyos-bore.img/initramfs-linux.img/g" \
+          /workspace/iso/efiboot/loader/entries/01-zenith-x86_64-linux.conf \
+          /workspace/iso/syslinux/syslinux.cfg
+      else
+        rm -f /workspace/iso/airootfs/etc/mkinitcpio.d/linux.preset /workspace/iso/airootfs/etc/mkinitcpio.d/linux-zenith.preset
+        cat >> /etc/pacman.conf <<EOF
+
+[cachyos]
+SigLevel = Optional TrustAll
+Server = https://mirror.cachyos.org/repo/\$arch/\$repo
+EOF
+        pacman -Syw --noconfirm --nodeps --nodeps --cachedir /workspace/pkg-out linux-cachyos-bore linux-cachyos-bore-headers
       fi
 
       rm -rf /workspace/iso/airootfs/opt/zenith-repo /opt/zenith-repo
@@ -78,7 +93,7 @@ build_native_arch() {
   for pkg in zenith-core-tools zenith-kde-theme zenith-mirrorlist zenith-keyring; do
     (cd "${ROOT_DIR}/packaging/${pkg}" && makepkg -f -d --noconfirm && cp -f ./*.pkg.tar.* "${PKG_OUT}/")
   done
-  if [[ "${BUILD_KERNEL}" == "true" ]]; then
+  if [[ "${KERNEL_MODE}" == "build-linux-zenith" ]]; then
     (cd "${ROOT_DIR}/kernel/linux-zenith" && makepkg -f -d --noconfirm && cp -f ./*.pkg.tar.* "${PKG_OUT}/")
   fi
   rm -rf "${ISO_PROFILE}/airootfs/opt/zenith-repo"

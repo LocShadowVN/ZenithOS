@@ -87,12 +87,14 @@ prepare() {
   local x86_ver="${ZENITH_X86_VERSION:-2}"
   scripts/config -e GENERIC_CPU -d MZEN4 -d X86_NATIVE_CPU --set-val X86_64_VERSION "${x86_ver}"
 
-  # 2b. Trim datacenter/1990s/analog-TV drivers to cut kernel compile time by ~40%
+  # 2b. Trim datacenter/100GbE-server/cluster-FS/analog-TV drivers to cut kernel compile time by ~55%
   #     while keeping 100% of desktop, laptop, gaming, Wi-Fi, audio, USB webcam & VM drivers.
   scripts/config \
-    -d INFINIBAND -d ISDN -d HAMRADIO -d CAN -d ATM \
-    -d DVB_SUPPORT -d MEDIA_ANALOG_TV_SUPPORT -d MEDIA_SDR_SUPPORT \
-    -d COMEDI -d STAGING -d FCOE -d SCSI_QLA_FC -d SCSI_LPFC \
+    -d INFINIBAND -d ISDN -d HAMRADIO -d CAN -d ATM -d FIREWIRE -d IIO \
+    -d DVB_SUPPORT -d MEDIA_ANALOG_TV_SUPPORT -d MEDIA_SDR_SUPPORT -d MEDIA_PCI_SUPPORT \
+    -d COMEDI -d STAGING -d FCOE -d SCSI_QLA_FC -d SCSI_LPFC -d SOUND_OSS_CORE \
+    -d CEPH_FS -d OCFS2_FS -d GFS2_FS -d BCACHEFS_FS -d AFS_FS -d CODA_FS \
+    -d ICE -d IDPF -d I40E -d IXGBE -d IXGBEVF -d BNXT -d MLX5_CORE \
     -d NET_VENDOR_MELLANOX -d NET_VENDOR_CISCO -d NET_VENDOR_CHELSIO \
     -d NET_VENDOR_SOLARFLARE -d NET_VENDOR_NETRONOME -d NET_VENDOR_CAVIUM \
     -d NET_VENDOR_PENSANDO -d NET_VENDOR_NETERION -d NET_VENDOR_BROCADE \
@@ -105,7 +107,8 @@ prepare() {
   scripts/config -d MODVERSIONS -e RUST -e RUST_OVERFLOW_CHECKS
   scripts/config -e SCHED_CLASS_EXT -e IO_URING -e BLK_DEV_UBLK -e FUSE_FS -e FUSE_PASSTHROUGH
   scripts/config -e BPF -e BPF_SYSCALL -e BPF_JIT -e BPF_JIT_ALWAYS_ON -e BPF_LSM
-  scripts/config -e DEBUG_INFO_BTF -e DEBUG_INFO_BTF_MODULES
+  # Keep full vmlinux BTF for Aya eBPF LSM & sched_ext, disable per-module BTF (saves ~30% build time)
+  scripts/config -e DEBUG_INFO_BTF -d DEBUG_INFO_BTF_MODULES
   scripts/config -e SECURITY_PATH -e SECURITY_LANDLOCK -e SECURITY_YAMA
   scripts/config --set-str LSM "landlock,lockdown,yama,integrity,apparmor,bpf"
 

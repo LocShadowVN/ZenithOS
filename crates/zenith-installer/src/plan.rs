@@ -197,8 +197,16 @@ impl InstallPlan {
             partition_paths(&cfg.disk)
         };
 
+        let local_repo = Path::new("/opt/zenith-repo");
         let kernel_pkg = if cfg.enable_rust_kernel {
-            "linux-zenith"
+            if local_repo.exists()
+                && !local_repo_has_package(local_repo, "linux-zenith-")
+                && local_repo_has_package(local_repo, "linux-cachyos-bore-")
+            {
+                "linux-cachyos-bore"
+            } else {
+                "linux-zenith"
+            }
         } else {
             "linux"
         };
@@ -279,7 +287,7 @@ impl InstallPlan {
         .collect();
 
         if cfg.enable_rust_kernel {
-            packages.push("linux-zenith-headers".into());
+            packages.push(format!("{kernel_pkg}-headers"));
         } else if hw.has_nvidia() {
             packages.push("linux-headers".into());
         }

@@ -3,11 +3,15 @@ name: Build & Release — linux-zenith, Packages, Arch ISO & QEMU Smoke
 on:
   workflow_dispatch:
     inputs:
-      build_kernel:
-        description: "Bundle linux-zenith (CachyOS 7.3 BORE + CONFIG_RUST=y, x86-64-v2 2011+) as default ISO kernel"
+      kernel_mode:
+        description: "Kernel source: prebuilt-cachyos-bore (~10m ISO, 2011+ BORE+Rust), build-linux-zenith (self-compile+cache), or stock-arch"
         required: false
-        default: true
-        type: boolean
+        default: "prebuilt-cachyos-bore"
+        type: choice
+        options:
+          - prebuilt-cachyos-bore
+          - build-linux-zenith
+          - stock-arch
       run_qemu_smoke:
         description: "Boot generated ISO in headless QEMU UEFI + VirtIO-GPU to verify live KDE UI"
         required: false
@@ -30,9 +34,9 @@ permissions:
 jobs:
   build-kernel:
     name: Build & Cache linux-zenith Kernel (CachyOS 7.3 BORE + Rust, x86-64-v2)
-    if: ${{ inputs.build_kernel != false }}
+    if: ${{ inputs.kernel_mode == 'build-linux-zenith' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -46,7 +50,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-cache/kernel-pkg
-          key: linux-zenith-7.3.8-v2-${{ hashFiles('kernel/linux-zenith/**') }}
+          key: linux-zenith-7.3.8-v2-fast-${{ hashFiles('kernel/linux-zenith/**') }}
 
       - name: Compile linux-zenith inside Arch container (skipped on cache hit)
         if: steps.kernel-cache.outputs.cache-hit != 'true'
@@ -101,8 +105,8 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h
 
-      - name: Download prebuilt linux-zenith kernel packages
-        if: ${{ inputs.build_kernel != false }}
+      - name: Download prebuilt linux-zenith kernel packages (when self-compiled)
+        if: ${{ inputs.kernel_mode == 'build-linux-zenith' }}
         uses: actions/download-artifact@v4
         with:
           name: linux-zenith-kernel-pkgs
@@ -115,10 +119,10 @@ jobs:
             .ci-cache/pacman-pkg
             .ci-cache/cargo-home
             .ci-cache/cargo-target
-          key: arch-iso-build-v3-${{ hashFiles('Cargo.lock', 'iso/packages.x86_64') }}
+          key: arch-iso-build-v4-${{ hashFiles('Cargo.lock', 'iso/packages.x86_64') }}
           restore-keys: |
-            arch-iso-build-v3-${{ hashFiles('Cargo.lock') }}
-            arch-iso-build-v3-
+            arch-iso-build-v4-${{ hashFiles('Cargo.lock') }}
+            arch-iso-build-v4-
 
       - name: Compile Aya eBPF LSM ELF (bpfel-unknown-none) to embed in Live ISO
         run: |
@@ -139,12 +143,12 @@ jobs:
 
       - name: Build ZenithOS Rust release binaries (single compile), local repo & Live KDE ISO
         env:
-          BUILD_KERNEL: ${{ inputs.build_kernel != false }}
+          KERNEL_MODE: ${{ inputs.kernel_mode || 'prebuilt-cachyos-bore' }}
         run: |
           mkdir -p out pkg-out .ci-cache/pacman-pkg .ci-cache/cargo-home .ci-cache/cargo-target
           docker run --rm --privileged \
             -e CI=true \
-            -e BUILD_KERNEL="${BUILD_KERNEL}" \
+            -e KERNEL_MODE="${KERNEL_MODE}" \
             -e HOST_UID="$(id -u)" \
             -e HOST_GID="$(id -g)" \
             -v "${PWD}:/workspace" \
@@ -187,12 +191,30 @@ jobs:
               su - builder -c "cd /workspace/packaging/zenith-mirrorlist && makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/pkg-out/"
               su - builder -c "cd /workspace/packaging/zenith-keyring && makepkg -f -d --noconfirm && cp -f *.pkg.tar.* /workspace/pkg-out/"
 
-              if [[ "${BUILD_KERNEL}" != "true" ]]; then
-                echo "==> build_kernel=false: falling back ISO kernel profile to stock Arch linux..."
-                sed -i "/^linux-zenith-headers$/d; s/^linux-zenith$/linux/" /workspace/iso/packages.x86_64
-                sed -i "s/vmlinuz-linux-zenith/vmlinuz-linux/g; s/initramfs-linux-zenith.img/initramfs-linux.img/g" \
+              if [[ "${KERNEL_MODE}" == "build-linux-zenith" ]]; then
+                echo "==> kernel_mode=build-linux-zenith: configuring ISO for self-compiled linux-zenith..."
+                rm -f /workspace/iso/airootfs/etc/mkinitcpio.d/linux.preset /workspace/iso/airootfs/etc/mkinitcpio.d/linux-cachyos-bore.preset
+                sed -i "s/^linux-cachyos-bore-headers$/linux-zenith-headers/; s/^linux-cachyos-bore$/linux-zenith/" /workspace/iso/packages.x86_64
+                sed -i "s/vmlinuz-linux-cachyos-bore/vmlinuz-linux-zenith/g; s/initramfs-linux-cachyos-bore.img/initramfs-linux-zenith.img/g" \
                   /workspace/iso/efiboot/loader/entries/01-zenith-x86_64-linux.conf \
                   /workspace/iso/syslinux/syslinux.cfg
+              elif [[ "${KERNEL_MODE}" == "stock-arch" ]]; then
+                echo "==> kernel_mode=stock-arch: configuring ISO for stock Arch linux..."
+                rm -f /workspace/iso/airootfs/etc/mkinitcpio.d/linux-zenith.preset /workspace/iso/airootfs/etc/mkinitcpio.d/linux-cachyos-bore.preset
+                sed -i "/^linux-cachyos-bore-headers$/d; s/^linux-cachyos-bore$/linux/" /workspace/iso/packages.x86_64
+                sed -i "s/vmlinuz-linux-cachyos-bore/vmlinuz-linux/g; s/initramfs-linux-cachyos-bore.img/initramfs-linux.img/g" \
+                  /workspace/iso/efiboot/loader/entries/01-zenith-x86_64-linux.conf \
+                  /workspace/iso/syslinux/syslinux.cfg
+              else
+                echo "==> kernel_mode=prebuilt-cachyos-bore: fetching prebuilt CachyOS 7.3 BORE + Rust kernel (x86-64 2011+) in ~3s..."
+                rm -f /workspace/iso/airootfs/etc/mkinitcpio.d/linux.preset /workspace/iso/airootfs/etc/mkinitcpio.d/linux-zenith.preset
+                cat >> /etc/pacman.conf <<EOF
+
+[cachyos]
+SigLevel = Optional TrustAll
+Server = https://mirror.cachyos.org/repo/\$arch/\$repo
+EOF
+                pacman -Syw --noconfirm --nodeps --nodeps --cachedir /workspace/pkg-out linux-cachyos-bore linux-cachyos-bore-headers
               fi
 
               echo "==> Embedding [zenith-local] pacman repo into Live ISO (/opt/zenith-repo)..."

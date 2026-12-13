@@ -1,12 +1,12 @@
 # ZenithOS Live ISO Package List (x86_64)
 # Base Arch Linux + Btrfs + Hardware Microcode + KDE Plasma 6 + Pragmatic Rust Userland
 
-# Core Base & Live Boot (ZenithOS BORE + Rust Kernel by default)
+# Core Base & Live Boot (Prebuilt CachyOS 7.3 BORE + Rust Kernel by default; x86-64 2011+ compatible)
 base
 archlinux-keyring
 arch-install-scripts
-linux-zenith
-linux-zenith-headers
+linux-cachyos-bore
+linux-cachyos-bore-headers
 linux-firmware
 sof-firmware
 wireless-regdb
