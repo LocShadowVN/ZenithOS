@@ -176,7 +176,7 @@ FOUND_LIVE=0
 while (( ELAPSED < TIMEOUT_SEC )); do
   if grep -q "ZENITH-PLASMA-UI-READY" "${LOG_FILE}" 2>/dev/null; then
     FOUND_PLASMA=1
-    sleep 5
+    sleep 10
     break
   fi
   if [[ "${FOUND_LIVE}" -eq 0 ]] && grep -q "ZENITH-LIVE-READY" "${LOG_FILE}" 2>/dev/null; then
@@ -203,6 +203,12 @@ if [[ "${FOUND_LIVE}" -eq 1 ]]; then
   echo "[smoke-test] PASS (LIVE SYSTEMD VERIFIED): ZenithOS Live session initialized in ${ELAPSED}s."
   grep -Ei "(ZENITH-LIVE-READY|Linux version|Welcome to)" "${LOG_FILE}" | head -n 12 || true
   exit 0
+fi
+
+if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+  echo "[smoke-test] FAIL: KVM is active but ZenithOS did not reach ZENITH-LIVE-READY / KDE Plasma 6 UI within ${TIMEOUT_SEC}s." >&2
+  tail -n 60 "${LOG_FILE}" >&2 || true
+  exit 1
 fi
 
 if grep -Eqi "(Linux version|Welcome to|systemd\[1\]|Found device /dev/ttyS0|archiso|zenith)" "${LOG_FILE}" 2>/dev/null; then
