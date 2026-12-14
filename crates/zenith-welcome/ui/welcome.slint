@@ -1,239 +1,812 @@
-import { CheckBox, ScrollView } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 
-component BundleTile inherits Rectangle {
-    in property <string> title;
-    in property <string> subtitle;
-    in-out property <bool> selected;
-    in property <bool> enabled: true;
+export struct AppItem {
+    pkg: string,
+    name: string,
+    category: string,
+    description: string,
+    source: string,
+    installed: bool,
+    selected: bool,
+}
 
-    height: 82px;
-    border-radius: 12px;
-    background: selected ? #261C18 : (ta.has-hover ? #232B3D : #1E2534);
-    border-width: 1px;
-    border-color: selected ? #E85D2A : #2A3347;
+component SidebarTab inherits Rectangle {
+    in property <string> label;
+    in property <string> badge: "";
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 42px;
+    border-radius: 10px;
+    background: active ? #261914 : (ta.has-hover ? #192030 : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: #E85D2A;
 
     HorizontalLayout {
-        padding: 14px;
-        spacing: 12px;
-        alignment: start;
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 8px;
+        alignment: space-between;
 
-        Rectangle {
-            width: 22px;
-            height: 22px;
-            border-radius: 6px;
-            background: selected ? #E85D2A : #161B26;
-            border-width: 1px;
-            border-color: selected ? #F26B3A : #334155;
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                y: 18px;
+                background: active ? #E85D2A : #475569;
+            }
             Text {
-                text: selected ? "✓" : "";
-                color: #FFFFFF;
+                text: label;
+                color: active ? #F8FAFC : #94A3B8;
                 font-size: 13px;
-                font-weight: 800;
-                horizontal-alignment: center;
+                font-weight: active ? 700 : 500;
                 vertical-alignment: center;
             }
         }
 
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 3px;
-            alignment: center;
-            Text { text: title; color: #F8FAFC; font-size: 14px; font-weight: 700; }
-            Text { text: subtitle; color: #94A3B8; font-size: 11px; wrap: word-wrap; }
+        if badge != "" : Rectangle {
+            height: 20px;
+            border-radius: 10px;
+            background: active ? #E85D2A : #1E273A;
+            HorizontalLayout {
+                padding-left: 7px;
+                padding-right: 7px;
+                Text {
+                    text: badge;
+                    color: active ? #FFFFFF : #38BDF8;
+                    font-size: 10px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
         }
     }
 
     ta := TouchArea {
-        enabled: root.enabled;
-        clicked => { root.selected = !root.selected; }
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
-component ActionBtn inherits Rectangle {
+component HubButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary: true;
     in property <bool> enabled: true;
     callback clicked();
 
-    height: 40px;
-    min-width: 140px;
+    height: 38px;
+    min-width: 118px;
     border-radius: 10px;
     opacity: enabled ? 1.0 : 0.45;
-    background: primary ? (ta.has-hover && enabled ? #F26B3A : #E85D2A) : (ta.has-hover && enabled ? #283145 : #1E2534);
+    background: primary
+        ? (ta.has-hover && enabled ? #F26B3A : #E85D2A)
+        : (ta.has-hover && enabled ? #28334A : #1B2232);
     border-width: primary ? 0px : 1px;
-    border-color: #2A3347;
+    border-color: #2D384F;
 
-    Text {
-        text: root.text;
-        color: #FFFFFF;
-        font-size: 13px;
-        font-weight: 600;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: #FFFFFF;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
     }
 
     ta := TouchArea {
         enabled: root.enabled;
+        mouse-cursor: enabled ? pointer : default;
         clicked => { root.clicked(); }
     }
 }
 
+component LaunchCard inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> tag;
+    in property <bool> accent: false;
+    callback clicked();
+
+    height: 92px;
+    border-radius: 12px;
+    background: accent
+        ? (ta.has-hover ? #2D1D17 : #241712)
+        : (ta.has-hover ? #1C2334 : #141925);
+    border-width: 1px;
+    border-color: accent ? #E85D2A : #263147;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        alignment: center;
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: title; color: #F8FAFC; font-size: 14px; font-weight: 700; }
+            Rectangle {
+                height: 20px;
+                border-radius: 10px;
+                background: accent ? #E85D2A : #1E273A;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text { text: tag; color: accent ? #FFFFFF : #38BDF8; font-size: 9px; font-weight: 700; vertical-alignment: center; }
+                }
+            }
+        }
+        Text { text: subtitle; color: #94A3B8; font-size: 11px; wrap: word-wrap; }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component CategoryChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 16px;
+    background: selected ? #E85D2A : (ta.has-hover ? #232C40 : #161C2A);
+    border-width: 1px;
+    border-color: selected ? #F26B3A : #2A354D;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: label;
+            color: selected ? #FFFFFF : #CBD5E1;
+            font-size: 12px;
+            font-weight: selected ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SettingSwitchRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> badge: "";
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    min-height: 64px;
+    border-radius: 12px;
+    background: checked ? #1B2130 : (ta.has-hover && enabled ? #181E2C : #131824);
+    border-width: 1px;
+    border-color: checked ? #E85D2A : #263147;
+
+    HorizontalLayout {
+        padding: 13px;
+        spacing: 14px;
+        alignment: space-between;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text { text: title; color: #F8FAFC; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                if badge != "" : Rectangle {
+                    height: 18px;
+                    border-radius: 9px;
+                    background: #1C273D;
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        Text { text: badge; color: #38BDF8; font-size: 9px; font-weight: 700; vertical-alignment: center; }
+                    }
+                }
+            }
+            Text { text: subtitle; color: #94A3B8; font-size: 11px; wrap: word-wrap; }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 44px;
+                height: 24px;
+                border-radius: 12px;
+                background: checked ? #E85D2A : #283349;
+                Rectangle {
+                    x: checked ? 22px : 2px;
+                    y: 2px;
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: #FFFFFF;
+                    animate x { duration: 140ms; easing: ease-out; }
+                }
+            }
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: enabled ? pointer : default;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
 export component WelcomeWindow inherits Window {
-    title: "Welcome to ZenithOS — First-Boot Setup";
-    preferred-width: 960px;
-    preferred-height: 660px;
-    background: #0F1117;
+    title: "ZenithOS Hub & App Center";
+    preferred-width: 1080px;
+    preferred-height: 680px;
+    min-width: 920px;
+    min-height: 600px;
+    background: #0B0E15;
+
+    // Tabs: 0=Home, 1=App Center, 2=System Setup, 3=Activity
+    in-out property <int> active-tab: 0;
 
     in-out property <string> hw-banner: "Detecting hardware...";
     in-out property <string> isolation-banner: "Hybrid Rust Isolation";
-    in-out property <bool> select-gaming: false;
-    in-out property <bool> select-daily: true;
-    in-out property <bool> select-dev: false;
-    in-out property <bool> select-creator: false;
+    in-out property <int> isolation-score: 0;
+    in-out property <string> kernel-name: "linux-zenith";
+    in-out property <string> scx-name: "scx_bpfland";
+
+    // App Center state
+    in-out property <string> selected-category: "All";
+    in-out property <string> search-query: "";
+    in-out property <[AppItem]> visible-apps: [];
+    in-out property <int> queued-count: 0;
+
+    // System setup toggles
     in-out property <bool> enable-flathub: true;
     in-out property <bool> enable-scx: true;
     in-out property <bool> enable-cachy-repo: false;
     in-out property <bool> install-drivers: false;
     in-out property <bool> dry-run-mode: false;
     in-out property <bool> show-on-startup: true;
+
+    // Live execution state
     in-out property <bool> is-busy: false;
     in-out property <float> progress-percent: 0.0;
-    in-out property <string> status-text: "Select your software stacks or CachyOS optimizations and click Apply Setup.";
+    in-out property <string> status-text: "Browse apps by category or launch ZenithOS system tools.";
     in-out property <string> output-log: "";
 
+    callback filter-catalog(string, string);
+    callback toggle-app-selection(string);
+    callback queue-stack-preset(string);
+    callback clear-queue();
     callback apply-setup();
     callback open-installer();
     callback open-control();
     callback open-updater();
+    callback open-kde-settings();
     callback toggle-autostart(bool);
 
-    VerticalLayout {
-        padding: 20px;
-        spacing: 14px;
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 16px;
 
-        // Hero Card
+        // Left Sidebar Navigation
         Rectangle {
-            border-radius: 14px;
-            background: #161B26;
+            width: 224px;
+            border-radius: 16px;
+            background: #111622;
             border-width: 1px;
-            border-color: #2A3347;
-            HorizontalLayout {
-                padding: 18px;
-                spacing: 16px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 4px;
-                    Text { text: "Welcome to ZenithOS"; color: #E85D2A; font-size: 24px; font-weight: 800; }
-                    Text { text: hw-banner; color: #F1F5F9; font-size: 13px; }
-                    Text { text: isolation-banner; color: #38BDF8; font-size: 12px; }
+            border-color: #222C42;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        border-radius: 9px;
+                        background: #1C2333;
+                        border-width: 1px;
+                        border-color: #E85D2A;
+                        Text {
+                            text: "Z";
+                            color: #E85D2A;
+                            font-size: 18px;
+                            font-weight: 900;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Text { text: "ZENITH HUB"; color: #F8FAFC; font-size: 15px; font-weight: 800; letter-spacing: 1px; }
+                        Text { text: "App Center & Setup"; color: #64748B; font-size: 10px; font-weight: 600; }
+                    }
                 }
-                VerticalLayout {
-                    spacing: 8px;
-                    alignment: center;
-                    ActionBtn { text: "Install ZenithOS"; primary: true; clicked => { open-installer(); } }
+
+                Rectangle { height: 1px; background: #1F293D; }
+
+                SidebarTab { label: "Home Overview"; active: active-tab == 0; clicked => { active-tab = 0; } }
+                SidebarTab {
+                    label: "App Center";
+                    badge: queued-count > 0 ? (queued-count + "") : "";
+                    active: active-tab == 1;
+                    clicked => { active-tab = 1; }
+                }
+                SidebarTab { label: "System Setup"; active: active-tab == 2; clicked => { active-tab = 2; } }
+                SidebarTab {
+                    label: "Activity & Logs";
+                    badge: is-busy ? (Math.round(progress-percent) + "%") : "";
+                    active: active-tab == 3;
+                    clicked => { active-tab = 3; }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // Live Rust Isolation Badge
+                Rectangle {
+                    border-radius: 12px;
+                    background: #141925;
+                    border-width: 1px;
+                    border-color: isolation-score >= 70 ? #1F3B2E : #4A3519;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: "RUST ISOLATION"; color: #94A3B8; font-size: 9px; font-weight: 700; letter-spacing: 0.7px; vertical-alignment: center; }
+                            Text { text: isolation-score + "%"; color: isolation-score >= 70 ? #4ADE80 : #FB923C; font-size: 16px; font-weight: 800; }
+                        }
+                        Text { text: kernel-name; color: #CBD5E1; font-size: 10px; }
+                        Text { text: "Scheduler: " + scx-name; color: #38BDF8; font-size: 10px; }
+                    }
+                }
+
+                // Autostart compact switch
+                Rectangle {
+                    height: 38px;
+                    border-radius: 10px;
+                    background: #141925;
+                    border-width: 1px;
+                    border-color: #222C42;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        alignment: space-between;
+                        Text { text: "Show on login"; color: #94A3B8; font-size: 11px; vertical-alignment: center; }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 34px;
+                                height: 18px;
+                                border-radius: 9px;
+                                background: show-on-startup ? #E85D2A : #283349;
+                                Rectangle {
+                                    x: show-on-startup ? 18px : 2px;
+                                    y: 2px;
+                                    width: 14px;
+                                    height: 14px;
+                                    border-radius: 7px;
+                                    background: #FFFFFF;
+                                }
+                            }
+                        }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            show-on-startup = !show-on-startup;
+                            toggle-autostart(show-on-startup);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Main Workspace Content
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 16px;
+            background: #111622;
+            border-width: 1px;
+            border-color: #222C42;
+
+            VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+
+                // TAB 0: HOME OVERVIEW
+                if active-tab == 0 : VerticalLayout {
+                    spacing: 14px;
+                    vertical-stretch: 1;
+
+                    // Hero Card
+                    Rectangle {
+                        border-radius: 14px;
+                        background: #151C2B;
+                        border-width: 1px;
+                        border-color: #28354F;
+                        HorizontalLayout {
+                            padding: 18px;
+                            spacing: 16px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 5px;
+                                Text { text: "Welcome to ZenithOS"; color: #F8FAFC; font-size: 24px; font-weight: 800; }
+                                Text { text: hw-banner; color: #CBD5E1; font-size: 12px; wrap: word-wrap; }
+                                Text { text: isolation-banner; color: #38BDF8; font-size: 12px; font-weight: 600; wrap: word-wrap; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                HubButton {
+                                    text: "Browse App Center →";
+                                    primary: true;
+                                    clicked => { active-tab = 1; }
+                                }
+                            }
+                        }
+                    }
+
+                    Text { text: "CORE ZENITHOS TOOLS"; color: #64748B; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        LaunchCard {
+                            horizontal-stretch: 1;
+                            title: "Install ZenithOS";
+                            tag: "GUIDED";
+                            accent: true;
+                            subtitle: "Calamares-style Btrfs + Limine + LUKS2 installer with dual-boot protection.";
+                            clicked => { open-installer(); }
+                        }
+                        LaunchCard {
+                            horizontal-stretch: 1;
+                            title: "System Control Center";
+                            tag: "RING 3";
+                            subtitle: "Switch Rust sched_ext schedulers, performance profiles, eBPF LSM, and GPU drivers.";
+                            clicked => { open-control(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        LaunchCard {
+                            horizontal-stretch: 1;
+                            title: "Btrfs Update & Rollback";
+                            tag: "ATOMIC";
+                            subtitle: "Safe transactional Arch/AUR updates with automatic pre-upgrade recovery snapshots.";
+                            clicked => { open-updater(); }
+                        }
+                        LaunchCard {
+                            horizontal-stretch: 1;
+                            title: "KDE System Settings";
+                            tag: "PLASMA 6";
+                            subtitle: "Displays, Wi-Fi, Bluetooth, Audio, Theme, and input preferences (Breeze Obsidian).";
+                            clicked => { open-kde-settings(); }
+                        }
+                    }
+
+                    Text { text: "1-CLICK CURATED SOFTWARE STACKS"; color: #64748B; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        for stack in [
+                            { id: "daily", label: "Daily Essentials", desc: "VLC, LibreOffice, Okular, Codecs" },
+                            { id: "gaming", label: "Gaming & Proton", desc: "Steam, Lutris, MangoHud, Gamescope" },
+                            { id: "dev", label: "Rust Developer", desc: "rustup, Neovim, Podman, Clang, gh" },
+                            { id: "creator", label: "Creator Studio", desc: "OBS, GIMP, Kdenlive, Blender" }
+                        ] : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 76px;
+                            border-radius: 12px;
+                            background: sta.has-hover ? #1E273B : #141925;
+                            border-width: 1px;
+                            border-color: #263147;
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 4px;
+                                alignment: center;
+                                Text { text: stack.label; color: #F8FAFC; font-size: 13px; font-weight: 700; }
+                                Text { text: stack.desc; color: #94A3B8; font-size: 10px; wrap: word-wrap; }
+                            }
+                            sta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    queue-stack-preset(stack.id);
+                                    active-tab = 1;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // TAB 1: CATEGORIZED APP CENTER
+                if active-tab == 1 : VerticalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: space-between;
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text { text: "ZenithOS App Center"; color: #F8FAFC; font-size: 22px; font-weight: 800; }
+                            Text { text: "Curated Linux applications organized by category. Installed packages are detected live from ALPM."; color: #94A3B8; font-size: 12px; }
+                        }
+                        Rectangle {
+                            width: 240px;
+                            VerticalLayout {
+                                alignment: center;
+                                LineEdit {
+                                    text <=> search-query;
+                                    placeholder-text: "Search apps (steam, obs, rust)...";
+                                    edited(val) => { filter-catalog(selected-category, val); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Category Filter Bar
                     HorizontalLayout {
                         spacing: 8px;
-                        ActionBtn { text: "Control Center"; primary: false; clicked => { open-control(); } }
-                        ActionBtn { text: "Btrfs Updater"; primary: false; clicked => { open-updater(); } }
+                        alignment: start;
+                        for cat in ["All", "Daily", "Gaming", "Developer", "Creative", "System"] : CategoryChip {
+                            label: cat;
+                            selected: selected-category == cat;
+                            clicked => {
+                                selected-category = cat;
+                                filter-catalog(cat, search-query);
+                            }
+                        }
                     }
-                }
-            }
-        }
 
-        // 1-Click Bundles Grid (2x2)
-        Text { text: "1-Click Software & Hardware Stacks"; color: #F1F5F9; font-size: 15px; font-weight: 700; }
-        HorizontalLayout {
-            spacing: 12px;
-            BundleTile {
-                horizontal-stretch: 1;
-                title: "Browsers, Codecs & Daily Essentials";
-                subtitle: "Firefox, Flatpak, VLC, LibreOffice, Okular, GStreamer multimedia codecs";
-                selected <=> select-daily;
-                enabled: !is-busy;
-            }
-            BundleTile {
-                horizontal-stretch: 1;
-                title: "Gaming & Proton Stack";
-                subtitle: "Steam, GameMode, MangoHud, Gamescope, Lutris, Wine Staging + 32-bit Vulkan";
-                selected <=> select-gaming;
-                enabled: !is-busy;
-            }
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            BundleTile {
-                horizontal-stretch: 1;
-                title: "Rust & Systems Developer Workstation";
-                subtitle: "rustup, clang, lld, cmake, gdb, podman, neovim, GitHub CLI";
-                selected <=> select-dev;
-                enabled: !is-busy;
-            }
-            BundleTile {
-                horizontal-stretch: 1;
-                title: "Creative, Video & Audio Production";
-                subtitle: "OBS Studio, FFmpeg, GIMP, Inkscape, Kdenlive, Blender, PipeWire JACK";
-                selected <=> select-creator;
-                enabled: !is-busy;
-            }
-        }
+                    // Scrollable Categorized App Cards
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 8px;
+                            for app in visible-apps : Rectangle {
+                                height: 68px;
+                                border-radius: 11px;
+                                background: app.selected ? #241813 : (ata.has-hover ? #1A2131 : #141925);
+                                border-width: 1px;
+                                border-color: app.selected ? #E85D2A : (app.installed ? #1E3B2E : #242F44);
 
-        // Quick Toggles
-        HorizontalLayout {
-            spacing: 14px;
-            CheckBox { text: "Enable Flathub"; checked <=> enable-flathub; enabled: !is-busy; }
-            CheckBox { text: "Rust sched_ext + Ananicy"; checked <=> enable-scx; enabled: !is-busy; }
-            CheckBox { text: "CachyOS v3/v4 Repo"; checked <=> enable-cachy-repo; enabled: !is-busy; }
-            CheckBox { text: "Auto GPU Drivers"; checked <=> install-drivers; enabled: !is-busy; }
-            CheckBox { text: "Dry-run"; checked <=> dry-run-mode; enabled: !is-busy; }
-            Rectangle { horizontal-stretch: 1; }
-            CheckBox {
-                text: "Show on login";
-                checked <=> show-on-startup;
-                toggled => { toggle-autostart(show-on-startup); }
-            }
-        }
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 12px;
+                                    alignment: space-between;
 
-        // Progress + Live Stream
-        Rectangle {
-            vertical-stretch: 1;
-            border-radius: 12px;
-            background: #0B0E14;
-            border-width: 1px;
-            border-color: #2A3347;
-            VerticalLayout {
-                padding: 12px;
-                spacing: 8px;
-                HorizontalLayout {
-                    Text { text: status-text; color: #38BDF8; font-size: 12px; font-weight: 600; horizontal-stretch: 1; }
-                    Text { text: Math.round(progress-percent) + "%"; color: #E85D2A; font-size: 12px; font-weight: 700; }
-                }
-                Rectangle {
-                    height: 6px;
-                    border-radius: 3px;
-                    background: #1E2534;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: start;
+                                            Text { text: app.name; color: #F8FAFC; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                                            Rectangle {
+                                                height: 18px;
+                                                border-radius: 9px;
+                                                background: #1C2538;
+                                                HorizontalLayout {
+                                                    padding-left: 7px;
+                                                    padding-right: 7px;
+                                                    Text { text: app.category; color: #38BDF8; font-size: 9px; font-weight: 700; vertical-alignment: center; }
+                                                }
+                                            }
+                                            Text { text: app.pkg + " (" + app.source + ")"; color: #64748B; font-size: 10px; vertical-alignment: center; }
+                                        }
+                                        Text { text: app.description; color: #94A3B8; font-size: 11px; wrap: word-wrap; }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        if app.installed : Rectangle {
+                                            height: 30px;
+                                            min-width: 96px;
+                                            border-radius: 8px;
+                                            background: #122E21;
+                                            border-width: 1px;
+                                            border-color: #22C55E;
+                                            Text { text: "✓ Installed"; color: #4ADE80; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                        if !app.installed : Rectangle {
+                                            height: 32px;
+                                            min-width: 104px;
+                                            border-radius: 8px;
+                                            background: app.selected ? #E85D2A : #1E273A;
+                                            border-width: app.selected ? 0px : 1px;
+                                            border-color: #334155;
+                                            Text {
+                                                text: app.selected ? "✓ Queued" : "+ Install";
+                                                color: #FFFFFF;
+                                                font-size: 11px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ata := TouchArea {
+                                    enabled: !app.installed && !is-busy;
+                                    mouse-cursor: !app.installed && !is-busy ? pointer : default;
+                                    clicked => { toggle-app-selection(app.pkg); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom Queue Action Bar
                     Rectangle {
-                        x: 0px;
-                        y: 0px;
-                        height: parent.height;
-                        width: parent.width * Math.clamp(progress-percent / 100.0, 0.0, 1.0);
-                        border-radius: 3px;
-                        background: #E85D2A;
+                        height: 54px;
+                        border-radius: 12px;
+                        background: #151C2B;
+                        border-width: 1px;
+                        border-color: #28354F;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 10px;
+                            alignment: space-between;
+                            Text {
+                                text: queued-count == 0
+                                    ? "Click any app above to queue it for installation."
+                                    : (queued-count + " app(s) queued — ready to install cleanly via pacman.");
+                                color: queued-count > 0 ? #F8FAFC : #94A3B8;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
+                                if queued-count > 0 : HubButton {
+                                    text: "Clear";
+                                    primary: false;
+                                    enabled: !is-busy;
+                                    clicked => { clear-queue(); }
+                                }
+                                HubButton {
+                                    text: is-busy ? "Installing..." : "Install Queued (" + queued-count + ")";
+                                    primary: true;
+                                    enabled: !is-busy && queued-count > 0;
+                                    clicked => {
+                                        active-tab = 3;
+                                        apply-setup();
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-                ScrollView {
-                    vertical-stretch: 1;
-                    Text { text: output-log; color: #CBD5E1; font-size: 11px; wrap: word-wrap; }
-                }
-            }
-        }
 
-        HorizontalLayout {
-            alignment: end;
-            ActionBtn {
-                text: is-busy ? "Applying..." : "Apply Selected Setup";
-                primary: true;
-                enabled: !is-busy;
-                clicked => { apply-setup(); }
+                // TAB 2: SYSTEM SETUP & CACHYOS-CLASS OPTIMIZATIONS
+                if active-tab == 2 : VerticalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text { text: "System Setup & Performance Integrations"; color: #F8FAFC; font-size: 22px; font-weight: 800; }
+                        Text { text: "Enable universal Flathub apps, Ring 3 Rust CPU scheduling, CachyOS v3/v4 optimized repos, or automatic GPU drivers."; color: #94A3B8; font-size: 12px; wrap: word-wrap; }
+                    }
+
+                    SettingSwitchRow {
+                        title: "Enable Flathub Universal Repository";
+                        badge: "FLATPAK";
+                        subtitle: "Adds Flathub remote so sandboxed desktop apps install seamlessly.";
+                        checked <=> enable-flathub;
+                        enabled: !is-busy;
+                    }
+                    SettingSwitchRow {
+                        title: "Activate Ring 3 Rust sched_ext + Ananicy-CPP";
+                        badge: "PERFORMANCE";
+                        subtitle: "Enables crash-isolated Rust CPU scheduling (" + scx-name + ") and automatic process niceness.";
+                        checked <=> enable-scx;
+                        enabled: !is-busy;
+                    }
+                    SettingSwitchRow {
+                        title: "Enable CachyOS x86-64-v3 / v4 Optimized Repos";
+                        badge: "ISA TUNED";
+                        subtitle: "Installs official CachyOS mirrors compiled with AVX2 / AVX-512 optimizations for your CPU.";
+                        checked <=> enable-cachy-repo;
+                        enabled: !is-busy;
+                    }
+                    SettingSwitchRow {
+                        title: "Auto-Install Detected GPU & Microcode Drivers";
+                        badge: "CHWD-CLASS";
+                        subtitle: "Installs matched Vulkan, VA-API, AMD/Intel/NVIDIA Open DKMS, and CPU microcode packages.";
+                        checked <=> install-drivers;
+                        enabled: !is-busy;
+                    }
+                    SettingSwitchRow {
+                        title: "Safe Dry-Run Preview Mode";
+                        badge: "NO CHANGES";
+                        subtitle: "Simulate commands and inspect output without modifying installed packages.";
+                        checked <=> dry-run-mode;
+                        enabled: !is-busy;
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        alignment: end;
+                        HubButton {
+                            text: is-busy ? "Applying..." : "Apply System Setup";
+                            primary: true;
+                            enabled: !is-busy;
+                            clicked => {
+                                active-tab = 3;
+                                apply-setup();
+                            }
+                        }
+                    }
+                }
+
+                // TAB 3: ACTIVITY & LIVE LOGS
+                if active-tab == 3 : VerticalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        VerticalLayout {
+                            spacing: 3px;
+                            Text { text: "Live Installation Activity"; color: #F8FAFC; font-size: 22px; font-weight: 800; }
+                            Text { text: status-text; color: #38BDF8; font-size: 12px; font-weight: 600; }
+                        }
+                        Text { text: Math.round(progress-percent) + "%"; color: #E85D2A; font-size: 22px; font-weight: 800; vertical-alignment: center; }
+                    }
+
+                    Rectangle {
+                        height: 8px;
+                        border-radius: 4px;
+                        background: #1B2335;
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            height: parent.height;
+                            width: parent.width * Math.clamp(progress-percent / 100.0, 0.0, 1.0);
+                            border-radius: 4px;
+                            background: progress-percent >= 100.0 ? #22C55E : #E85D2A;
+                            animate width { duration: 180ms; easing: ease-out; }
+                        }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: 12px;
+                        background: #090C12;
+                        border-width: 1px;
+                        border-color: #222C42;
+                        VerticalLayout {
+                            padding: 12px;
+                            ScrollView {
+                                vertical-stretch: 1;
+                                Text {
+                                    text: output-log == "" ? "No tasks executed yet. Queue apps in App Center or configure System Setup to begin." : output-log;
+                                    color: #CBD5E1;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

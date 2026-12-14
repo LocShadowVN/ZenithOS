@@ -1,8 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=ZenithOS Welcome
-Comment=First-Boot Hardware Check & 1-Click Gaming/Dev/Daily Stack Setup
+Name=ZenithOS Hub & App Center
+Comment=First-Boot Setup, Curated App Center & CachyOS-Class Stack Installer
 Exec=/usr/bin/zenith-welcome
 Icon=zenithos
+StartupWMClass=zenith-welcome
 Terminal=false
-Categories=System;Settings;
+Categories=System;PackageManager;Settings;
+Keywords=welcome;apps;software;store;gaming;rust;

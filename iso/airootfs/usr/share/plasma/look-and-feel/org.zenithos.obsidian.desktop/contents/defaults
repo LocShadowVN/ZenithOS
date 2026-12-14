@@ -1,5 +1,5 @@
 [kdeglobals][KDE]
-widgetStyle=kvantum-dark
+widgetStyle=Breeze
 
 [kdeglobals][General]
 ColorScheme=ZenithObsidian
@@ -29,7 +29,8 @@ cursorSize=24
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.breeze
 theme=Breeze
-ButtonsOnLeft=M
+BorderSize=None
+ButtonsOnLeft=
 ButtonsOnRight=IAX
 
 [ksmserver][General]

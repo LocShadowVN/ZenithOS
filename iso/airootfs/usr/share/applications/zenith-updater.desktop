@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=System Updater
-Comment=Btrfs Snapshot-Before-Update Manager & Rollback Center
+Comment=Transactional Btrfs Snapshot & Package Update Center
 Exec=/usr/bin/zenith-updater --gui --dry-run false
-Icon=system-software-update
+Icon=zenith-updater
+StartupWMClass=zenith-updater
 Terminal=false
 Categories=System;PackageManager;
 Keywords=update;pacman;btrfs;snapshot;rollback;

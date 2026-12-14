@@ -65,6 +65,12 @@ struct Cli {
     #[arg(long, default_value = "Asia/Ho_Chi_Minh")]
     timezone: String,
 
+    #[arg(long, default_value = "en_US.UTF-8")]
+    locale: String,
+
+    #[arg(long, default_value = "us")]
+    keymap: String,
+
     #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
     luks: bool,
 
@@ -104,6 +110,8 @@ fn main() -> Result<()> {
             username: cli.username,
             password: cli.password,
             timezone: cli.timezone,
+            locale: cli.locale,
+            keyboard_layout: cli.keymap,
             enable_luks: cli.luks,
             luks_passphrase: cli.luks_passphrase,
             enable_secure_boot: cli.secure_boot,
@@ -153,45 +161,90 @@ fn main() -> Result<()> {
 #[cfg(feature = "gui")]
 fn run_gui(hw: HardwareProfile, cli: Cli) -> Result<()> {
     let ui = InstallerWindow::new()?;
+    let _ = slint::set_xdg_app_id("zenith-installer");
 
     let gpu_names: Vec<&str> = if hw.gpus.is_empty() {
         vec!["Generic / Virtual Display"]
     } else {
         hw.gpus.iter().map(|g| g.display_name()).collect()
     };
-    let disk_list = if hw.storage_devices.is_empty() {
-        cli.disk.clone()
+
+    let disk_models: Vec<DiskOption> = if hw.storage_devices.is_empty() {
+        vec![DiskOption {
+            path: cli.disk.clone().into(),
+            label: "Primary Block Device".into(),
+            kind: "Storage".into(),
+            size_text: "Auto".into(),
+        }]
     } else {
         hw.storage_devices
             .iter()
-            .map(|d| format!("{} ({:.1} GiB, {})", d.path, d.size_gib(), d.kind_label()))
-            .collect::<Vec<_>>()
-            .join(", ")
+            .map(|d| DiskOption {
+                path: d.path.clone().into(),
+                label: format!("Drive {}", d.name).into(),
+                kind: d.kind_label().into(),
+                size_text: format!("{:.1} GiB", d.size_gib()).into(),
+            })
+            .collect()
     };
+    let initial_disk = hw
+        .storage_devices
+        .first()
+        .map(|d| d.path.clone())
+        .unwrap_or_else(|| cli.disk.clone());
+    let initial_disk_size = hw
+        .storage_devices
+        .first()
+        .map(|d| format!("{:.1} GiB", d.size_gib()))
+        .unwrap_or_else(|| "Auto".into());
 
+    ui.set_uefi_ready(std::path::Path::new("/sys/firmware/efi").exists());
+    ui.set_ram_ready(hw.total_ram_mib >= 2048);
+    ui.set_disk_ready(!hw.storage_devices.is_empty());
+    ui.set_power_summary(
+        if hw.has_battery {
+            "Battery / Laptop"
+        } else {
+            "AC Power Ready"
+        }
+        .into(),
+    );
+    ui.set_repo_summary(
+        if std::path::Path::new("/opt/zenith-repo").exists() {
+            "Local Offline Repo Ready"
+        } else {
+            "Online Mirror Ready"
+        }
+        .into(),
+    );
+    ui.set_disk_options(slint::ModelRc::new(slint::VecModel::from(disk_models)));
     ui.set_cpu_summary(format!("{} ({} threads)", hw.cpu_model, hw.cpu_cores).into());
     ui.set_isa_summary(hw.isa_level.as_str().into());
     ui.set_gpu_summary(gpu_names.join(" + ").into());
     ui.set_ram_summary(
         format!(
-            "{} MiB RAM -> {} MiB zram (zstd)",
+            "{} MiB RAM ({} MiB zram)",
             hw.total_ram_mib,
             hw.recommended_zram_mib()
         )
         .into(),
     );
     ui.set_scx_summary(hw.recommended_scx_scheduler().into());
-    ui.set_detected_disks(disk_list.into());
-    ui.set_disk_path(cli.disk.into());
+    ui.set_disk_path(initial_disk.into());
+    ui.set_selected_disk_size(initial_disk_size.into());
     ui.set_manual_dual_boot(cli.dual_boot);
     ui.set_efi_partition(cli.efi_part.into());
     ui.set_root_partition(cli.root_part.into());
     ui.set_hostname(cli.hostname.into());
     ui.set_username(cli.username.into());
-    ui.set_password(cli.password.into());
+    ui.set_password(cli.password.clone().into());
+    ui.set_password_confirm(cli.password.into());
     ui.set_timezone(cli.timezone.into());
+    ui.set_locale(cli.locale.into());
+    ui.set_keyboard_layout(cli.keymap.into());
     ui.set_enable_luks(cli.luks);
-    ui.set_luks_passphrase(cli.luks_passphrase.into());
+    ui.set_luks_passphrase(cli.luks_passphrase.clone().into());
+    ui.set_luks_passphrase_confirm(cli.luks_passphrase.into());
     ui.set_enable_secure_boot(cli.secure_boot);
     ui.set_dry_run_mode(cli.dry_run);
     // Keep BORE + Rust kernel enabled whenever linux-zenith, bundled cachyos-bore, or [cachyos] repo is available.
@@ -211,11 +264,18 @@ fn run_gui(hw: HardwareProfile, cli: Cli) -> Result<()> {
             let cfg = read_config(&ui);
             let plan = InstallPlan::build(&cfg, &hw_for_plan);
             ui.set_plan_preview(plan.format_summary().into());
+            ui.set_package_count_label(
+                format!("{} Arch & Plasma 6 packages", plan.packages.len()).into(),
+            );
+            ui.set_step_count_label(
+                format!("{} auditable execution steps", plan.steps.len()).into(),
+            );
+            ui.set_validation_error(String::new().into());
             ui.set_current_phase("Plan Ready".into());
             ui.set_install_progress(0.0);
             ui.set_install_status(
                 format!(
-                    "{} packages, {} execution steps",
+                    "{} packages, {} execution steps ready",
                     plan.packages.len(),
                     plan.steps.len()
                 )
@@ -233,15 +293,33 @@ fn run_gui(hw: HardwareProfile, cli: Cli) -> Result<()> {
             return;
         }
         let cfg = read_config(&ui);
+        if !cfg.password.is_empty() && cfg.password != ui.get_password_confirm().as_str() {
+            ui.set_validation_error("Account passwords do not match (Step 5: Account).".into());
+            return;
+        }
+        if cfg.enable_luks
+            && !cfg.luks_passphrase.is_empty()
+            && cfg.luks_passphrase != ui.get_luks_passphrase_confirm().as_str()
+        {
+            ui.set_validation_error(
+                "LUKS2 encryption passphrases do not match (Step 3: Storage).".into(),
+            );
+            return;
+        }
         if let Err(err) = cfg.validate() {
+            ui.set_validation_error(format!("{err}").into());
             ui.set_current_phase("Validation Error".into());
             ui.set_install_status(format!("{err}").into());
             return;
         }
 
         let plan = InstallPlan::build(&cfg, &hw);
+        ui.set_validation_error(String::new().into());
+        ui.set_active_step(6);
         ui.set_is_installing(true);
-        ui.set_install_progress(1.0);
+        ui.set_install_finished(false);
+        ui.set_install_stage_index(0);
+        ui.set_install_progress(2.0);
         ui.set_current_phase("Starting".into());
         ui.set_install_status(
             if cfg.dry_run {
@@ -275,6 +353,18 @@ fn run_gui(hw: HardwareProfile, cli: Cli) -> Result<()> {
                 let snapshot_log = log_buffer.clone();
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(ui) = ui_handle.upgrade() {
+                        let stage = if pct >= 98.0 {
+                            4
+                        } else if pct >= 72.0 {
+                            3
+                        } else if pct >= 48.0 {
+                            2
+                        } else if pct >= 22.0 {
+                            1
+                        } else {
+                            0
+                        };
+                        ui.set_install_stage_index(stage);
                         ui.set_current_phase(phase.into());
                         ui.set_install_progress(pct);
                         ui.set_plan_preview(snapshot_log.into());
@@ -342,6 +432,8 @@ fn run_gui(hw: HardwareProfile, cli: Cli) -> Result<()> {
                     ui.set_is_installing(false);
                     match result {
                         Ok(count) => {
+                            ui.set_install_finished(true);
+                            ui.set_install_stage_index(5);
                             ui.set_install_progress(100.0);
                             ui.set_current_phase("Done".into());
                             ui.set_install_status(
@@ -377,6 +469,8 @@ fn read_config(ui: &InstallerWindow) -> InstallConfig {
         username: ui.get_username().to_string(),
         password: ui.get_password().to_string(),
         timezone: ui.get_timezone().to_string(),
+        locale: ui.get_locale().to_string(),
+        keyboard_layout: ui.get_keyboard_layout().to_string(),
         enable_luks: ui.get_enable_luks(),
         luks_passphrase: ui.get_luks_passphrase().to_string(),
         enable_secure_boot: ui.get_enable_secure_boot(),

@@ -50,10 +50,12 @@ impl IsolationReport {
             .map(|s| s.split(',').any(|m| m.trim() == "bpf"))
             .unwrap_or(false);
         let pinned_lsm_links = count_pinned_lsm_links(Path::new("/sys/fs/bpf/zenith"));
-        let sudo_rs =
-            Path::new("/usr/bin/sudo-rs").exists() || Path::new("/usr/lib/zenith/sudo-rs").exists();
-        let uutils_guarded = Path::new("/usr/lib/zenith/uutils").exists()
-            || Path::new("/usr/bin/uutils-coreutils").exists();
+        let sudo_rs = detect_sudo_rs();
+        let uutils_shim_count = count_uutils_shims(Path::new("/usr/lib/zenith/uutils"));
+        let uutils_bin = Path::new("/usr/bin/uutils-coreutils").exists()
+            || Path::new("/usr/bin/uu-ls").exists()
+            || Path::new("/usr/bin/coreutils").exists();
+        let uutils_guarded = uutils_shim_count > 0 || uutils_bin;
 
         let layers = vec![
             IsolationLayer {
@@ -150,16 +152,17 @@ impl IsolationReport {
                 weight: 10,
                 detail: format!(
                     "sudo-rs: {}, guarded uutils: {}",
-                    if sudo_rs { "installed" } else { "missing" },
-                    if uutils_guarded {
-                        "installed"
+                    if sudo_rs { "active" } else { "missing" },
+                    if uutils_shim_count > 0 {
+                        format!("{uutils_shim_count} shims active")
+                    } else if uutils_bin {
+                        "installed (run `zenith-hwd userland enable`)".into()
                     } else {
-                        "missing"
+                        "missing".into()
                     }
                 ),
-                recommendation: (!(sudo_rs && uutils_guarded)).then(|| {
-                    "Install `sudo-rs` and run `zenith-rust-userland-check --enable`".into()
-                }),
+                recommendation: (!(sudo_rs && uutils_shim_count > 0))
+                    .then(|| "Install `sudo-rs` and run `zenith-hwd userland enable`".into()),
             },
         ];
 
@@ -195,6 +198,30 @@ fn count_pinned_lsm_links(pin_dir: &Path) -> usize {
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().starts_with("link_"))
         .count()
+}
+
+fn count_uutils_shims(shim_dir: &Path) -> usize {
+    let Ok(entries) = fs::read_dir(shim_dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|e| e.file_type().map(|t| t.is_symlink()).unwrap_or(false))
+        .count()
+}
+
+fn detect_sudo_rs() -> bool {
+    if Path::new("/usr/bin/sudo-rs").exists() || Path::new("/usr/lib/zenith/sudo-rs").exists() {
+        return true;
+    }
+    if let Ok(entries) = fs::read_dir("/var/lib/pacman/local") {
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with("sudo-rs-") {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn detect_config_rust(kernel_release: &str) -> bool {

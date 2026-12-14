@@ -23,17 +23,27 @@ pgrep -x zenith-welcome >/dev/null 2>&1 && WELCOME_OK="yes"
 
 SCX_STATE="$(cat /sys/kernel/sched_ext/state 2>/dev/null || echo unsupported)"
 SCX_OPS="$(cat /sys/kernel/sched_ext/root/ops 2>/dev/null || echo none)"
-HWD_STATE="$(systemctl is-active zenith-hwd.service 2>/dev/null || echo inactive)"
-ANANICY_STATE="$(systemctl is-active ananicy-cpp.service 2>/dev/null || echo inactive)"
-EBPF_STATE="$(systemctl is-active zenith-ebpf-guard.service 2>/dev/null || echo inactive)"
-EBPF_HOOKS="$(find /sys/fs/bpf/zenith -maxdepth 1 -name 'link_*' 2>/dev/null | wc -l || echo 0)"
+HWD_STATE="$(systemctl is-active zenith-hwd.service 2>/dev/null || true)"
+[[ -n "${HWD_STATE}" ]] || HWD_STATE="inactive"
+ANANICY_STATE="$(systemctl is-active ananicy-cpp.service 2>/dev/null || true)"
+[[ -n "${ANANICY_STATE}" ]] || ANANICY_STATE="inactive"
+EBPF_STATE="$(systemctl is-active zenith-ebpf-guard.service 2>/dev/null || true)"
+[[ -n "${EBPF_STATE}" ]] || EBPF_STATE="inactive"
+EBPF_HOOKS=0
+if [[ -d /sys/fs/bpf/zenith ]]; then
+  EBPF_HOOKS="$(find /sys/fs/bpf/zenith -maxdepth 1 -name 'link_*' 2>/dev/null | wc -l | tr -d '[:space:]')"
+fi
+UUTILS_SHIMS=0
+if [[ -d /usr/lib/zenith/uutils ]]; then
+  UUTILS_SHIMS="$(find /usr/lib/zenith/uutils -maxdepth 1 -type l 2>/dev/null | wc -l | tr -d '[:space:]')"
+fi
 UBLK_READY="no"
 [[ -e /dev/ublk-control ]] && UBLK_READY="yes"
 FAILED_UNITS="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | paste -sd, - || true)"
 [[ -n "${FAILED_UNITS}" ]] || FAILED_UNITS="none"
 
 MSG_UI="[ZENITH-PLASMA-UI-READY] kernel=$(uname -r) wayland=${WAYLAND_DISPLAY:-none} kwin=${KWIN_OK} plasmashell=${PLASMA_OK} welcome=${WELCOME_OK}"
-MSG_R3="[ZENITH-RING3-STATUS] scx=${SCX_STATE}(${SCX_OPS}) hwd=${HWD_STATE} ananicy=${ANANICY_STATE} ebpf=${EBPF_STATE}(${EBPF_HOOKS}hooks) ublk=${UBLK_READY} failed=${FAILED_UNITS}"
+MSG_R3="[ZENITH-RING3-STATUS] scx=${SCX_STATE}(${SCX_OPS}) hwd=${HWD_STATE} ananicy=${ANANICY_STATE} ebpf=${EBPF_STATE}(${EBPF_HOOKS}hooks) uutils=${UUTILS_SHIMS} ublk=${UBLK_READY} failed=${FAILED_UNITS}"
 
 logger -t zenith-plasma-probe "${MSG_UI}" || true
 logger -t zenith-plasma-probe "${MSG_R3}" || true

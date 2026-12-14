@@ -1,31 +1,43 @@
-import { LineEdit, CheckBox, ScrollView } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 
-component NavPill inherits Rectangle {
+export struct DiskOption {
+    path: string,
+    label: string,
+    kind: string,
+    size-text: string,
+}
+
+component StepNavItem inherits Rectangle {
+    in property <int> num;
     in property <string> label;
-    in property <int> step-num;
+    in property <string> hint;
     in property <bool> active;
+    in property <bool> completed;
+    in property <bool> enabled: true;
     callback clicked();
 
-    height: 40px;
+    height: 46px;
     border-radius: 10px;
-    background: active ? #261C18 : transparent;
+    background: active ? #261914 : (ta.has-hover && enabled ? #192030 : transparent);
     border-width: active ? 1px : 0px;
     border-color: #E85D2A;
 
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: 10px;
+        padding-right: 10px;
         spacing: 10px;
         alignment: start;
 
         Rectangle {
-            width: 22px;
-            height: 22px;
-            border-radius: 11px;
-            background: active ? #E85D2A : #1E2534;
+            width: 24px;
+            height: 24px;
+            border-radius: 12px;
+            background: active ? #E85D2A : (completed ? #14532D : #1E2534);
+            border-width: completed && !active ? 1px : 0px;
+            border-color: #22C55E;
             Text {
-                text: step-num;
-                color: active ? #FFFFFF : #94A3B8;
+                text: completed && !active ? "✓" : num;
+                color: active ? #FFFFFF : (completed ? #4ADE80 : #94A3B8);
                 font-size: 11px;
                 font-weight: 700;
                 horizontal-alignment: center;
@@ -33,68 +45,337 @@ component NavPill inherits Rectangle {
             }
         }
 
-        Text {
-            text: label;
-            color: active ? #F8FAFC : #94A3B8;
-            font-size: 13px;
-            font-weight: active ? 600 : 400;
-            vertical-alignment: center;
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: label;
+                color: active ? #F8FAFC : (completed ? #CBD5E1 : #94A3B8);
+                font-size: 13px;
+                font-weight: active ? 700 : 500;
+            }
+            Text {
+                text: hint;
+                color: active ? #FB923C : #64748B;
+                font-size: 10px;
+            }
         }
-    }
-
-    TouchArea {
-        clicked => { root.clicked(); }
-    }
-}
-
-component ActionButton inherits Rectangle {
-    in property <string> text;
-    in property <bool> primary: true;
-    in property <bool> enabled: true;
-    callback clicked();
-
-    height: 40px;
-    min-width: 136px;
-    border-radius: 10px;
-    opacity: enabled ? 1.0 : 0.45;
-    background: primary ? (ta.has-hover && enabled ? #F26B3A : #E85D2A) : (ta.has-hover && enabled ? #283145 : #1E2534);
-    border-width: primary ? 0px : 1px;
-    border-color: #2A3347;
-
-    Text {
-        text: root.text;
-        color: #FFFFFF;
-        font-size: 13px;
-        font-weight: 600;
-        horizontal-alignment: center;
-        vertical-alignment: center;
     }
 
     ta := TouchArea {
         enabled: root.enabled;
+        mouse-cursor: enabled ? pointer : default;
         clicked => { root.clicked(); }
     }
 }
 
-export component InstallerWindow inherits Window {
-    title: "ZenithOS Installer — Hybrid Rust + Btrfs + KDE Plasma 6";
-    preferred-width: 1000px;
-    preferred-height: 680px;
-    background: #0F1117;
+component PrimaryBtn inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: true;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
 
+    height: 40px;
+    min-width: 132px;
+    border-radius: 10px;
+    opacity: enabled ? 1.0 : 0.42;
+    background: danger
+        ? (ta.has-hover && enabled ? #EF4444 : #DC2626)
+        : (primary
+            ? (ta.has-hover && enabled ? #F26B3A : #E85D2A)
+            : (ta.has-hover && enabled ? #28334A : #1B2232));
+    border-width: (primary || danger) ? 0px : 1px;
+    border-color: #2D384F;
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: #FFFFFF;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ReadinessBadge inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    in property <bool> ok: true;
+
+    height: 60px;
+    border-radius: 11px;
+    background: #141925;
+    border-width: 1px;
+    border-color: ok ? #1F3B2E : #4A3519;
+
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 10px;
+        alignment: start;
+
+        Rectangle {
+            width: 24px;
+            height: 24px;
+            border-radius: 12px;
+            background: ok ? #123125 : #3B2712;
+            Text {
+                text: ok ? "✓" : "!";
+                color: ok ? #4ADE80 : #FBBF24;
+                font-size: 12px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: title; color: #94A3B8; font-size: 10px; font-weight: 600; }
+            Text { text: value; color: #F1F5F9; font-size: 12px; font-weight: 700; }
+        }
+    }
+}
+
+component PresetChip inherits Rectangle {
+    in property <string> label;
+    in property <string> sublabel: "";
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: sublabel == "" ? 36px : 52px;
+    border-radius: 10px;
+    background: selected ? #281B15 : (ta.has-hover ? #1F2739 : #141925);
+    border-width: 1px;
+    border-color: selected ? #E85D2A : #263147;
+
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        spacing: 1px;
+        Text {
+            text: label;
+            color: selected ? #FFFFFF : #E2E8F0;
+            font-size: 12px;
+            font-weight: selected ? 700 : 500;
+        }
+        if sublabel != "" : Text {
+            text: sublabel;
+            color: selected ? #FB923C : #64748B;
+            font-size: 10px;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ToggleSwitchCard inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> badge: "";
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+
+    min-height: 64px;
+    border-radius: 12px;
+    background: checked ? #1B2130 : (ta.has-hover && enabled ? #181E2C : #131824);
+    border-width: 1px;
+    border-color: checked ? #E85D2A : #263147;
+
+    HorizontalLayout {
+        padding: 13px;
+        spacing: 14px;
+        alignment: space-between;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text { text: title; color: #F8FAFC; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                if badge != "" : Rectangle {
+                    height: 18px;
+                    border-radius: 9px;
+                    background: #1C273D;
+                    border-width: 1px;
+                    border-color: #334866;
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        Text { text: badge; color: #38BDF8; font-size: 9px; font-weight: 700; vertical-alignment: center; }
+                    }
+                }
+            }
+            Text { text: subtitle; color: #94A3B8; font-size: 11px; wrap: word-wrap; }
+        }
+
+        // Modern Switch Pill
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 44px;
+                height: 24px;
+                border-radius: 12px;
+                background: checked ? #E85D2A : #283349;
+                Rectangle {
+                    x: checked ? 22px : 2px;
+                    y: 2px;
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: #FFFFFF;
+                    animate x { duration: 140ms; easing: ease-out; }
+                }
+            }
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: enabled ? pointer : default;
+        clicked => { root.checked = !root.checked; }
+    }
+}
+
+component ChoiceCard inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> tag: "";
+    in property <bool> selected: false;
+    callback clicked();
+
+    min-height: 82px;
+    border-radius: 12px;
+    background: selected ? #251914 : (ta.has-hover ? #1C2334 : #141925);
+    border-width: selected ? 1.5px : 1px;
+    border-color: selected ? #E85D2A : #263147;
+
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 12px;
+        alignment: start;
+
+        Rectangle {
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            border-width: 2px;
+            border-color: selected ? #E85D2A : #475569;
+            background: transparent;
+            Rectangle {
+                x: 4px;
+                y: 4px;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: selected ? #E85D2A : transparent;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text { text: title; color: #F8FAFC; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                if tag != "" : Rectangle {
+                    height: 18px;
+                    border-radius: 9px;
+                    background: selected ? #3B2014 : #1E273A;
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        Text { text: tag; color: selected ? #FB923C : #94A3B8; font-size: 9px; font-weight: 700; vertical-alignment: center; }
+                    }
+                }
+            }
+            Text { text: subtitle; color: #94A3B8; font-size: 11px; wrap: word-wrap; }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SummaryTile inherits Rectangle {
+    in property <string> heading;
+    in property <string> line1;
+    in property <string> line2;
+    in property <string> line3: "";
+
+    border-radius: 12px;
+    background: #141925;
+    border-width: 1px;
+    border-color: #263147;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 5px;
+        Text { text: heading; color: #E85D2A; font-size: 11px; font-weight: 800; letter-spacing: 0.6px; }
+        Text { text: line1; color: #F8FAFC; font-size: 13px; font-weight: 700; wrap: word-wrap; }
+        Text { text: line2; color: #CBD5E1; font-size: 11px; wrap: word-wrap; }
+        if line3 != "" : Text { text: line3; color: #94A3B8; font-size: 11px; wrap: word-wrap; }
+    }
+}
+
+export component InstallerWindow inherits Window {
+    title: "Install ZenithOS — Calamares-Class Guided Setup";
+    preferred-width: 1080px;
+    preferred-height: 700px;
+    min-width: 940px;
+    min-height: 620px;
+    background: #0B0E15;
+
+    // Navigation: 0=Welcome, 1=Location, 2=Storage, 3=Rust Stack, 4=Account, 5=Summary, 6=Install
     in-out property <int> active-step: 0;
+    in-out property <bool> show-advanced-plan: false;
+    in-out property <bool> show-live-log: true;
+
+    // Live readiness & hardware telemetry
+    in-out property <bool> uefi-ready: true;
+    in-out property <bool> ram-ready: true;
+    in-out property <bool> disk-ready: true;
+    in-out property <string> power-summary: "AC Power Ready";
+    in-out property <string> repo-summary: "Local Offline + Online Ready";
     in-out property <string> cpu-summary: "Detecting CPU...";
     in-out property <string> gpu-summary: "Detecting GPU...";
     in-out property <string> ram-summary: "Detecting RAM...";
     in-out property <string> isa-summary: "x86-64-v3";
     in-out property <string> scx-summary: "scx_lavd";
+    in-out property <[DiskOption]> disk-options: [];
+
+    // Installation configuration
+    in-out property <string> locale: "en_US.UTF-8";
+    in-out property <string> keyboard-layout: "us";
+    in-out property <string> timezone: "Asia/Ho_Chi_Minh";
     in-out property <string> disk-path: "/dev/nvme0n1";
-    in-out property <string> detected-disks: "/dev/nvme0n1";
+    in-out property <string> selected-disk-size: "Auto";
     in-out property <bool> manual-dual-boot: false;
     in-out property <string> efi-partition: "/dev/nvme0n1p1";
     in-out property <string> root-partition: "/dev/nvme0n1p5";
     in-out property <bool> enable-luks: true;
     in-out property <string> luks-passphrase: "";
+    in-out property <string> luks-passphrase-confirm: "";
     in-out property <bool> enable-secure-boot: false;
     in-out property <bool> enable-rust-kernel: true;
     in-out property <bool> enable-scx: true;
@@ -103,262 +384,744 @@ export component InstallerWindow inherits Window {
     in-out property <string> hostname: "zenith";
     in-out property <string> username: "user";
     in-out property <string> password: "";
-    in-out property <string> timezone: "Asia/Ho_Chi_Minh";
-    in-out property <string> plan-preview: "Click 'Generate Plan' to inspect exact Btrfs, Limine, and Pacstrap steps.";
-    in-out property <string> install-status: "Ready";
+    in-out property <string> password-confirm: "";
+
+    // Plan & execution state
+    in-out property <string> package-count-label: "Ready";
+    in-out property <string> step-count-label: "Plan pending";
+    in-out property <string> plan-preview: "Click 'Review Summary' to inspect exact Btrfs, Limine, and Pacstrap commands.";
+    in-out property <string> install-status: "Ready to install ZenithOS";
     in-out property <string> current-phase: "Idle";
+    in-out property <int> install-stage-index: 0;
     in-out property <float> install-progress: 0.0;
     in-out property <bool> is-installing: false;
+    in-out property <bool> install-finished: false;
+    in-out property <string> validation-error: "";
 
     callback generate-plan();
     callback start-install();
 
     HorizontalLayout {
-        padding: 18px;
-        spacing: 18px;
+        padding: 16px;
+        spacing: 16px;
 
-        // Sidebar
+        // Left Calamares-style Guided Stepper Sidebar
         Rectangle {
-            width: 244px;
-            border-radius: 14px;
-            background: #161B26;
+            width: 242px;
+            border-radius: 16px;
+            background: #111622;
             border-width: 1px;
-            border-color: #2A3347;
+            border-color: #222C42;
 
             VerticalLayout {
-                padding: 18px;
-                spacing: 10px;
+                padding: 16px;
+                spacing: 6px;
 
-                Text {
-                    text: "ZENITH OS";
-                    color: #E85D2A;
-                    font-size: 20px;
-                    font-weight: 800;
-                    letter-spacing: 1.5px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        border-radius: 9px;
+                        background: #1C2333;
+                        border-width: 1px;
+                        border-color: #E85D2A;
+                        Text {
+                            text: "Z";
+                            color: #E85D2A;
+                            font-size: 18px;
+                            font-weight: 900;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Text { text: "ZENITH OS"; color: #F8FAFC; font-size: 15px; font-weight: 800; letter-spacing: 1.2px; }
+                        Text { text: "Guided System Installer"; color: #64748B; font-size: 10px; font-weight: 600; }
+                    }
                 }
-                Text {
-                    text: "Arch + Rust Isolation + Btrfs + KDE 6";
-                    color: #94A3B8;
-                    font-size: 11px;
-                }
 
-                Rectangle { height: 1px; background: #2A3347; }
+                Rectangle { height: 1px; background: #1F293D; }
 
-                NavPill { step-num: 1; label: "Hardware Audit"; active: active-step == 0; clicked => { if !is-installing { active-step = 0; } } }
-                NavPill { step-num: 2; label: "Btrfs & Disk"; active: active-step == 1; clicked => { if !is-installing { active-step = 1; } } }
-                NavPill { step-num: 3; label: "Rust Isolation"; active: active-step == 2; clicked => { if !is-installing { active-step = 2; } } }
-                NavPill { step-num: 4; label: "Identity & Locale"; active: active-step == 3; clicked => { if !is-installing { active-step = 3; } } }
-                NavPill { step-num: 5; label: "Review & Install"; active: active-step == 4; clicked => { if !is-installing { active-step = 4; generate-plan(); } } }
+                StepNavItem { num: 1; label: "Welcome"; hint: "Readiness & locale"; active: active-step == 0; completed: active-step > 0; enabled: !is-installing; clicked => { active-step = 0; } }
+                StepNavItem { num: 2; label: "Location"; hint: timezone + " • " + keyboard-layout; active: active-step == 1; completed: active-step > 1; enabled: !is-installing; clicked => { active-step = 1; } }
+                StepNavItem { num: 3; label: "Storage"; hint: manual-dual-boot ? "Dual-boot partitions" : disk-path; active: active-step == 2; completed: active-step > 2; enabled: !is-installing; clicked => { active-step = 2; } }
+                StepNavItem { num: 4; label: "Rust Stack"; hint: enable-scx ? scx-summary : "Stock EEVDF"; active: active-step == 3; completed: active-step > 3; enabled: !is-installing; clicked => { active-step = 3; } }
+                StepNavItem { num: 5; label: "Account"; hint: username + "@" + hostname; active: active-step == 4; completed: active-step > 4; enabled: !is-installing; clicked => { active-step = 4; } }
+                StepNavItem { num: 6; label: "Summary"; hint: "Review changes"; active: active-step == 5; completed: active-step > 5; enabled: !is-installing; clicked => { active-step = 5; generate-plan(); } }
+                StepNavItem { num: 7; label: "Install"; hint: is-installing ? (Math.round(install-progress) + "% running") : (install-finished ? "Completed" : "Execute plan"); active: active-step == 6; completed: install-finished; enabled: !is-installing; clicked => { active-step = 6; } }
 
                 Rectangle { vertical-stretch: 1; }
 
+                // Execution Mode Indicator
                 Rectangle {
-                    border-radius: 10px;
-                    background: #101520;
+                    border-radius: 11px;
+                    background: dry-run-mode ? #0F1E2E : #241712;
                     border-width: 1px;
-                    border-color: #23304A;
+                    border-color: dry-run-mode ? #1E4976 : #7C2D12;
                     VerticalLayout {
                         padding: 10px;
-                        spacing: 4px;
-                        Text { text: "Execution Mode"; color: #94A3B8; font-size: 11px; }
+                        spacing: 3px;
+                        Text { text: "WRITE MODE"; color: #94A3B8; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; }
                         Text {
-                            text: dry-run-mode ? "SAFE DRY-RUN" : "LIVE DISK WRITE";
-                            color: dry-run-mode ? #38BDF8 : #F59E0B;
-                            font-size: 12px;
+                            text: dry-run-mode ? "SAFE DRY-RUN (NO DISK WRITE)" : "LIVE DISK INSTALLATION";
+                            color: dry-run-mode ? #38BDF8 : #FB923C;
+                            font-size: 11px;
                             font-weight: 700;
+                            wrap: word-wrap;
                         }
                     }
                 }
             }
         }
 
-        // Main Content Pane
+        // Main Guided Content Stage
         Rectangle {
             horizontal-stretch: 1;
-            border-radius: 14px;
-            background: #161B26;
+            border-radius: 16px;
+            background: #111622;
             border-width: 1px;
-            border-color: #2A3347;
+            border-color: #222C42;
 
             VerticalLayout {
                 padding: 24px;
-                spacing: 16px;
+                spacing: 14px;
 
+                // STEP 0: WELCOME & SYSTEM READINESS
                 if active-step == 0 : VerticalLayout {
                     spacing: 14px;
-                    Text { text: "Automatic Hardware Optimization"; color: #F1F5F9; font-size: 22px; font-weight: 700; }
-                    Text { text: "ZenithOS inspected your machine to select microcode, GPU drivers, zram size, and Rust sched_ext profile."; color: #94A3B8; font-size: 13px; wrap: word-wrap; }
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Welcome to ZenithOS"; color: #F8FAFC; font-size: 24px; font-weight: 800; }
+                        Text { text: "A clean, guided installer for Arch Linux with Hybrid Rust Isolation, Btrfs snapshot rollback, Limine boot, and KDE Plasma 6."; color: #94A3B8; font-size: 13px; wrap: word-wrap; }
+                    }
+
+                    Text { text: "SYSTEM READINESS CHECK"; color: #64748B; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        ReadinessBadge { horizontal-stretch: 1; title: "FIRMWARE"; value: uefi-ready ? "UEFI 64-bit Active" : "Legacy / Non-UEFI"; ok: uefi-ready; }
+                        ReadinessBadge { horizontal-stretch: 1; title: "MEMORY"; value: ram-ready ? ram-summary : "Low RAM (< 2 GiB)"; ok: ram-ready; }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        ReadinessBadge { horizontal-stretch: 1; title: "STORAGE"; value: disk-ready ? (disk-options.length + " target drive(s) ready") : "No internal disk found"; ok: disk-ready; }
+                        ReadinessBadge { horizontal-stretch: 1; title: "POWER & PACKAGES"; value: power-summary + " • " + repo-summary; ok: true; }
+                    }
+
+                    Text { text: "SYSTEM LANGUAGE & LOCALE"; color: #64748B; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        PresetChip { horizontal-stretch: 1; label: "English (US)"; sublabel: "en_US.UTF-8"; selected: locale == "en_US.UTF-8"; clicked => { locale = "en_US.UTF-8"; } }
+                        PresetChip { horizontal-stretch: 1; label: "Tiếng Việt"; sublabel: "vi_VN.UTF-8"; selected: locale == "vi_VN.UTF-8"; clicked => { locale = "vi_VN.UTF-8"; } }
+                        PresetChip { horizontal-stretch: 1; label: "日本語"; sublabel: "ja_JP.UTF-8"; selected: locale == "ja_JP.UTF-8"; clicked => { locale = "ja_JP.UTF-8"; } }
+                        PresetChip { horizontal-stretch: 1; label: "Deutsch"; sublabel: "de_DE.UTF-8"; selected: locale == "de_DE.UTF-8"; clicked => { locale = "de_DE.UTF-8"; } }
+                    }
 
                     Rectangle {
                         border-radius: 12px;
-                        background: #1E2534;
+                        background: #141925;
                         border-width: 1px;
-                        border-color: #2A3347;
+                        border-color: #263147;
                         VerticalLayout {
-                            padding: 16px;
-                            spacing: 10px;
-                            Text { text: "CPU: " + cpu-summary; color: #F1F5F9; font-size: 14px; }
-                            Text { text: "ISA Microarchitecture: " + isa-summary; color: #38BDF8; font-size: 13px; }
-                            Text { text: "GPU Stack: " + gpu-summary; color: #F1F5F9; font-size: 14px; }
-                            Text { text: "Memory & ZRAM: " + ram-summary; color: #22C55E; font-size: 14px; }
-                            Text { text: "Recommended Rust Scheduler: " + scx-summary; color: #E85D2A; font-size: 14px; font-weight: 600; }
+                            padding: 14px;
+                            spacing: 6px;
+                            Text { text: "DETECTED HARDWARE PROFILE"; color: #38BDF8; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; }
+                            Text { text: "CPU: " + cpu-summary + "  (" + isa-summary + ")"; color: #F1F5F9; font-size: 12px; }
+                            Text { text: "GPU: " + gpu-summary + "   •   Recommended Scheduler: " + scx-summary; color: #CBD5E1; font-size: 12px; }
                         }
                     }
                 }
 
+                // STEP 1: LOCATION & KEYBOARD
                 if active-step == 1 : VerticalLayout {
-                    spacing: 12px;
-                    Text { text: "Btrfs Subvolume Layout & Target Disk"; color: #F1F5F9; font-size: 22px; font-weight: 700; }
-                    Text { text: "Default layout creates @, @home, @snapshots, @log, @pkg (nodatacow), @var-tmp with zstd:3 compression and Limine snapshot boot entries."; color: #94A3B8; font-size: 13px; wrap: word-wrap; }
-
-                    Text { text: "Detected Block Devices: " + detected-disks; color: #38BDF8; font-size: 12px; }
-                    Text { text: "Target Disk Path (for GPT/UEFI boot registration):"; color: #F1F5F9; font-size: 13px; }
-                    LineEdit { text <=> disk-path; placeholder-text: "/dev/nvme0n1"; }
-
-                    CheckBox { text: "Manual Dual-Boot Mode (preserve existing Windows/Linux EFI & partitions)"; checked <=> manual-dual-boot; }
-                    if manual-dual-boot : HorizontalLayout {
-                        spacing: 12px;
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            spacing: 4px;
-                            Text { text: "Existing EFI Partition (not formatted):"; color: #94A3B8; font-size: 12px; }
-                            LineEdit { text <=> efi-partition; placeholder-text: "/dev/nvme0n1p1"; }
-                        }
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            spacing: 4px;
-                            Text { text: "Target Root Partition (formatted Btrfs):"; color: #94A3B8; font-size: 12px; }
-                            LineEdit { text <=> root-partition; placeholder-text: "/dev/nvme0n1p5"; }
-                        }
-                    }
-
-                    CheckBox { text: "Enable LUKS2 full-disk encryption (argon2id + aes-xts-plain64)"; checked <=> enable-luks; }
-                    if enable-luks : VerticalLayout {
-                        spacing: 6px;
-                        Text { text: "LUKS2 Passphrase (piped securely via stdin; min 8 chars for live install):"; color: #94A3B8; font-size: 12px; }
-                        LineEdit { text <=> luks-passphrase; input-type: InputType.password; placeholder-text: "Enter encryption passphrase"; }
-                    }
-                    CheckBox { text: "Enable UEFI Secure Boot signing (sbctl create-keys & sign Limine + kernel)"; checked <=> enable-secure-boot; }
-                    CheckBox { text: "Safe Dry-Run mode (generate & validate plan without writing to disk)"; checked <=> dry-run-mode; }
-                }
-
-                if active-step == 2 : VerticalLayout {
                     spacing: 14px;
-                    Text { text: "Hybrid Rust Kernel & Monolithic Mitigation"; color: #F1F5F9; font-size: 22px; font-weight: 700; }
-                    Text { text: "Reduce monolithic Linux blast radius with Rust-for-Linux in Ring 0 and crash-isolated Rust subsystems in Ring 3."; color: #94A3B8; font-size: 13px; wrap: word-wrap; }
+                    vertical-stretch: 1;
 
-                    CheckBox { text: "Install linux-zenith kernel (CONFIG_RUST=y, zenith_guard, ublk, BPF LSM)"; checked <=> enable-rust-kernel; }
-                    CheckBox { text: "Enable sched_ext Rust CPU scheduler (automatic EEVDF fallback on crash)"; checked <=> enable-scx; }
-                    CheckBox { text: "Enable Pragmatic Rust Userland (sudo-rs, paru, ntpd-rs, guarded uutils-coreutils)"; checked <=> enable-guarded-uutils; }
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Region, Timezone & Keyboard"; color: #F8FAFC; font-size: 22px; font-weight: 800; }
+                        Text { text: "Choose your timezone and console/desktop keyboard layout. You can click a preset or enter any IANA zone."; color: #94A3B8; font-size: 13px; wrap: word-wrap; }
+                    }
+
+                    Text { text: "QUICK TIMEZONE PRESETS"; color: #64748B; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        PresetChip { horizontal-stretch: 1; label: "Ho Chi Minh"; sublabel: "Asia/Ho_Chi_Minh (UTC+7)"; selected: timezone == "Asia/Ho_Chi_Minh"; clicked => { timezone = "Asia/Ho_Chi_Minh"; } }
+                        PresetChip { horizontal-stretch: 1; label: "Singapore"; sublabel: "Asia/Singapore (UTC+8)"; selected: timezone == "Asia/Singapore"; clicked => { timezone = "Asia/Singapore"; } }
+                        PresetChip { horizontal-stretch: 1; label: "Tokyo"; sublabel: "Asia/Tokyo (UTC+9)"; selected: timezone == "Asia/Tokyo"; clicked => { timezone = "Asia/Tokyo"; } }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        PresetChip { horizontal-stretch: 1; label: "London"; sublabel: "Europe/London (UTC+0)"; selected: timezone == "Europe/London"; clicked => { timezone = "Europe/London"; } }
+                        PresetChip { horizontal-stretch: 1; label: "New York"; sublabel: "America/New_York (UTC-5)"; selected: timezone == "America/New_York"; clicked => { timezone = "America/New_York"; } }
+                        PresetChip { horizontal-stretch: 1; label: "UTC"; sublabel: "Coordinated Universal"; selected: timezone == "UTC"; clicked => { timezone = "UTC"; } }
+                    }
+
+                    VerticalLayout {
+                        spacing: 5px;
+                        Text { text: "Custom IANA Timezone:"; color: #CBD5E1; font-size: 12px; font-weight: 600; }
+                        LineEdit { text <=> timezone; placeholder-text: "Asia/Ho_Chi_Minh"; }
+                    }
+
+                    Text { text: "KEYBOARD LAYOUT"; color: #64748B; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        PresetChip { horizontal-stretch: 1; label: "US English"; sublabel: "us (QWERTY)"; selected: keyboard-layout == "us"; clicked => { keyboard-layout = "us"; } }
+                        PresetChip { horizontal-stretch: 1; label: "Vietnamese"; sublabel: "vn"; selected: keyboard-layout == "vn"; clicked => { keyboard-layout = "vn"; } }
+                        PresetChip { horizontal-stretch: 1; label: "UK English"; sublabel: "uk"; selected: keyboard-layout == "uk"; clicked => { keyboard-layout = "uk"; } }
+                        PresetChip { horizontal-stretch: 1; label: "German"; sublabel: "de"; selected: keyboard-layout == "de"; clicked => { keyboard-layout = "de"; } }
+                        PresetChip { horizontal-stretch: 1; label: "Japanese"; sublabel: "jp106"; selected: keyboard-layout == "jp106"; clicked => { keyboard-layout = "jp106"; } }
+                    }
                 }
 
-                if active-step == 3 : VerticalLayout {
-                    spacing: 12px;
-                    Text { text: "System Identity & Locale"; color: #F1F5F9; font-size: 22px; font-weight: 700; }
-                    Text { text: "Hostname:"; color: #F1F5F9; font-size: 13px; }
-                    LineEdit { text <=> hostname; }
-                    Text { text: "Primary Username (wheel / sudo-rs):"; color: #F1F5F9; font-size: 13px; }
-                    LineEdit { text <=> username; }
-                    Text { text: "User Password (required for live install):"; color: #F1F5F9; font-size: 13px; }
-                    LineEdit { text <=> password; input-type: InputType.password; placeholder-text: "Enter account password"; }
-                    Text { text: "Timezone:"; color: #F1F5F9; font-size: 13px; }
-                    LineEdit { text <=> timezone; }
-                }
+                // STEP 2: STORAGE & VISUAL PARTITIONING (CALAMARES STYLE)
+                if active-step == 2 : ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 12px;
 
-                if active-step == 4 : VerticalLayout {
-                    spacing: 12px;
-                    Text { text: "Installation Plan & Live Execution Log"; color: #F1F5F9; font-size: 22px; font-weight: 700; }
-
-                    // Live Progress Header & Bar
-                    Rectangle {
-                        border-radius: 10px;
-                        background: #101520;
-                        border-width: 1px;
-                        border-color: #2A3347;
                         VerticalLayout {
-                            padding: 12px;
+                            spacing: 4px;
+                            Text { text: "Storage & Btrfs Partition Layout"; color: #F8FAFC; font-size: 22px; font-weight: 800; }
+                            Text { text: "Select your target storage drive and partitioning strategy. ZenithOS uses Btrfs subvolumes (@, @home, @snapshots, @log, @pkg) with Limine snapshot boot."; color: #94A3B8; font-size: 12px; wrap: word-wrap; }
+                        }
+
+                        // Detected Storage Drives
+                        Text { text: "SELECT TARGET DRIVE"; color: #64748B; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; }
+                        VerticalLayout {
                             spacing: 8px;
-                            HorizontalLayout {
-                                Text {
-                                    text: current-phase + " — " + install-status;
-                                    color: is-installing ? #38BDF8 : #22C55E;
-                                    font-size: 12px;
-                                    font-weight: 600;
-                                    horizontal-stretch: 1;
+                            for disk in disk-options : Rectangle {
+                                height: 52px;
+                                border-radius: 10px;
+                                background: disk-path == disk.path ? #251914 : (dta.has-hover ? #1C2334 : #141925);
+                                border-width: disk-path == disk.path ? 1.5px : 1px;
+                                border-color: disk-path == disk.path ? #E85D2A : #263147;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 12px;
+                                    alignment: space-between;
+                                    HorizontalLayout {
+                                        spacing: 10px;
+                                        Rectangle {
+                                            width: 20px;
+                                            height: 20px;
+                                            border-radius: 10px;
+                                            background: disk-path == disk.path ? #E85D2A : #1E2534;
+                                            Text {
+                                                text: disk-path == disk.path ? "✓" : "";
+                                                color: #FFFFFF;
+                                                font-size: 11px;
+                                                font-weight: 800;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Text { text: disk.label; color: #F8FAFC; font-size: 13px; font-weight: 700; }
+                                            Text { text: disk.path; color: #38BDF8; font-size: 11px; }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: end;
+                                        Rectangle {
+                                            height: 22px;
+                                            border-radius: 6px;
+                                            background: #1C2538;
+                                            HorizontalLayout {
+                                                padding-left: 8px;
+                                                padding-right: 8px;
+                                                Text { text: disk.kind; color: #CBD5E1; font-size: 10px; font-weight: 600; vertical-alignment: center; }
+                                            }
+                                        }
+                                        Text { text: disk.size-text; color: #F8FAFC; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                                    }
                                 }
-                                Text {
-                                    text: Math.round(install-progress) + "%";
-                                    color: #E85D2A;
-                                    font-size: 12px;
-                                    font-weight: 700;
-                                }
-                            }
-                            Rectangle {
-                                height: 8px;
-                                border-radius: 4px;
-                                background: #1E2534;
-                                Rectangle {
-                                    x: 0px;
-                                    y: 0px;
-                                    height: parent.height;
-                                    width: parent.width * Math.clamp(install-progress / 100.0, 0.0, 1.0);
-                                    border-radius: 4px;
-                                    background: #E85D2A;
+                                dta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        disk-path = disk.path;
+                                        selected-disk-size = disk.size-text;
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    ScrollView {
-                        vertical-stretch: 1;
+                        // Partition Strategy Cards
+                        HorizontalLayout {
+                            spacing: 10px;
+                            ChoiceCard {
+                                horizontal-stretch: 1;
+                                title: "Erase Disk & Install ZenithOS";
+                                tag: "RECOMMENDED";
+                                subtitle: "Creates clean GPT + 1 GiB EFI + Btrfs subvolumes (zstd:3) with automatic Limine snapshots.";
+                                selected: !manual-dual-boot;
+                                clicked => { manual-dual-boot = false; }
+                            }
+                            ChoiceCard {
+                                horizontal-stretch: 1;
+                                title: "Dual-Boot / Manual Partitions";
+                                tag: "PRESERVE WINDOWS";
+                                subtitle: "Keeps existing EFI & Windows/Linux partitions untouched. Formats only the selected root partition.";
+                                selected: manual-dual-boot;
+                                clicked => { manual-dual-boot = true; }
+                            }
+                        }
+
+                        // Calamares-Style Visual Partition Layout Bar
                         Rectangle {
-                            background: #0B0E14;
-                            border-radius: 10px;
+                            border-radius: 12px;
+                            background: #141925;
                             border-width: 1px;
-                            border-color: #2A3347;
-                            min-height: 260px;
+                            border-color: #263147;
                             VerticalLayout {
                                 padding: 12px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    Text { text: "PROPOSED PARTITION LAYOUT (" + disk-path + ")"; color: #94A3B8; font-size: 10px; font-weight: 700; letter-spacing: 0.7px; horizontal-stretch: 1; }
+                                    Text { text: selected-disk-size; color: #38BDF8; font-size: 11px; font-weight: 700; }
+                                }
+                                HorizontalLayout {
+                                    height: 28px;
+                                    spacing: 4px;
+                                    Rectangle {
+                                        width: 110px;
+                                        border-radius: 6px;
+                                        background: #0284C7;
+                                        Text { text: "EFI 1 GiB"; color: #FFFFFF; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    }
+                                    if manual-dual-boot : Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: 6px;
+                                        background: #334155;
+                                        Text { text: "Existing OS / Data (Preserved)"; color: #E2E8F0; font-size: 10px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 3;
+                                        border-radius: 6px;
+                                        background: enable-luks ? #C2410C : #E85D2A;
+                                        Text {
+                                            text: (enable-luks ? "LUKS2 + " : "") + "Btrfs: @  @home  @snapshots  @log  @pkg (zstd:3)";
+                                            color: #FFFFFF;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if manual-dual-boot : HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: "Existing EFI Partition (NOT formatted):"; color: #CBD5E1; font-size: 11px; font-weight: 600; }
+                                LineEdit { text <=> efi-partition; placeholder-text: "/dev/nvme0n1p1"; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: "Target Root Partition (Formatted Btrfs):"; color: #CBD5E1; font-size: 11px; font-weight: 600; }
+                                LineEdit { text <=> root-partition; placeholder-text: "/dev/nvme0n1p5"; }
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: 4px;
+                            Text { text: "Target Block Device Path Override:"; color: #94A3B8; font-size: 11px; }
+                            LineEdit { text <=> disk-path; placeholder-text: "/dev/nvme0n1"; }
+                        }
+
+                        // Security & Encryption Toggles
+                        ToggleSwitchCard {
+                            title: "Encrypt System with LUKS2";
+                            badge: "ARGON2ID + AES-XTS";
+                            subtitle: "Protects your root filesystem and snapshots at rest. Recommended for laptops and portable workstations.";
+                            checked <=> enable-luks;
+                        }
+                        if enable-luks : HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: "Encryption Passphrase (min 8 chars for live install):"; color: #CBD5E1; font-size: 11px; }
+                                LineEdit { text <=> luks-passphrase; input-type: InputType.password; placeholder-text: "Enter LUKS2 passphrase"; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: "Confirm Passphrase:"; color: #CBD5E1; font-size: 11px; }
+                                LineEdit { text <=> luks-passphrase-confirm; input-type: InputType.password; placeholder-text: "Repeat LUKS2 passphrase"; }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            ToggleSwitchCard {
+                                horizontal-stretch: 1;
+                                title: "UEFI Secure Boot";
+                                badge: "SBCTL";
+                                subtitle: "Auto-generate keys and sign Limine + kernel.";
+                                checked <=> enable-secure-boot;
+                            }
+                            ToggleSwitchCard {
+                                horizontal-stretch: 1;
+                                title: "Safe Dry-Run Mode";
+                                badge: "TEST ONLY";
+                                subtitle: "Validate full plan without touching disks.";
+                                checked <=> dry-run-mode;
+                            }
+                        }
+                    }
+                }
+
+                // STEP 3: HYBRID RUST ARCHITECTURE
+                if active-step == 3 : VerticalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Hybrid Rust Kernel & Isolation Stack"; color: #F8FAFC; font-size: 22px; font-weight: 800; }
+                        Text { text: "Choose how deeply ZenithOS isolates core subsystems with memory-safe Rust across Ring 0 and Ring 3."; color: #94A3B8; font-size: 13px; wrap: word-wrap; }
+                    }
+
+                    ToggleSwitchCard {
+                        title: "Hybrid Rust + BORE Kernel (linux-zenith / linux-cachyos-bore)";
+                        badge: "RING 0 • CONFIG_RUST";
+                        subtitle: "High-responsiveness BORE scheduler with Rust-for-Linux driver support, ublk, and BPF LSM verifier hooks.";
+                        checked <=> enable-rust-kernel;
+                    }
+                    ToggleSwitchCard {
+                        title: "Ring 3 Crash-Isolated CPU Scheduler (" + scx-summary + ")";
+                        badge: "RING 3 • SCHED_EXT";
+                        subtitle: "Runs scheduling policies in safe Rust userspace with automatic kernel EEVDF fallback if a scheduler crashes.";
+                        checked <=> enable-scx;
+                    }
+                    ToggleSwitchCard {
+                        title: "Pragmatic Rust Userland (sudo-rs, guarded uutils, paru, eza, bat, rg)";
+                        badge: "RING 3 • MEMORY-SAFE";
+                        subtitle: "Replaces legacy C interactive CLI utilities while keeping /usr/bin 100% Arch & makepkg compatible.";
+                        checked <=> enable-guarded-uutils;
+                    }
+                }
+
+                // STEP 4: USER ACCOUNT & COMPUTER IDENTITY
+                if active-step == 4 : VerticalLayout {
+                    spacing: 14px;
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Create Your Account"; color: #F8FAFC; font-size: 22px; font-weight: 800; }
+                        Text { text: "Your primary user will be added to the wheel administrator group (backed by sudo-rs) plus video, audio, and storage groups."; color: #94A3B8; font-size: 13px; wrap: word-wrap; }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 14px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            Text { text: "Primary Username (lowercase, e.g. alex):"; color: #E2E8F0; font-size: 12px; font-weight: 600; }
+                            LineEdit { text <=> username; placeholder-text: "user"; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            Text { text: "Computer Name (Hostname):"; color: #E2E8F0; font-size: 12px; font-weight: 600; }
+                            LineEdit { text <=> hostname; placeholder-text: "zenith"; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 14px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            Text { text: "Account Password:"; color: #E2E8F0; font-size: 12px; font-weight: 600; }
+                            LineEdit { text <=> password; input-type: InputType.password; placeholder-text: "Choose a strong password"; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            Text { text: "Confirm Password:"; color: #E2E8F0; font-size: 12px; font-weight: 600; }
+                            LineEdit { text <=> password-confirm; input-type: InputType.password; placeholder-text: "Repeat password"; }
+                        }
+                    }
+
+                    // Live Password Match Pill
+                    Rectangle {
+                        height: 40px;
+                        border-radius: 10px;
+                        background: password == ""
+                            ? #141925
+                            : (password == password-confirm ? #12291F : #2E1519);
+                        border-width: 1px;
+                        border-color: password == ""
+                            ? #263147
+                            : (password == password-confirm ? #22C55E : #EF4444);
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            Text {
+                                text: password == ""
+                                    ? (dry-run-mode ? "Password optional in Dry-Run mode; required for live disk installation." : "Please enter and confirm your account password.")
+                                    : (password == password-confirm ? "✓ Passwords match — will be applied securely via redacted stdin." : "✕ Passwords do not match yet.");
+                                color: password == ""
+                                    ? #94A3B8
+                                    : (password == password-confirm ? #4ADE80 : #FCA5A5);
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                // STEP 5: CALAMARES-STYLE SUMMARY & CONFIRM
+                if active-step == 5 : ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 12px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            VerticalLayout {
+                                spacing: 3px;
+                                Text { text: "Review & Confirm Installation"; color: #F8FAFC; font-size: 22px; font-weight: 800; }
+                                Text { text: package-count-label + "  •  " + step-count-label; color: #38BDF8; font-size: 12px; font-weight: 600; }
+                            }
+                            PrimaryBtn {
+                                text: show-advanced-plan ? "Hide Command Plan" : "Inspect Exact Plan";
+                                primary: false;
+                                clicked => { show-advanced-plan = !show-advanced-plan; }
+                            }
+                        }
+
+                        if validation-error != "" : Rectangle {
+                            border-radius: 10px;
+                            background: #2E1519;
+                            border-width: 1px;
+                            border-color: #EF4444;
+                            HorizontalLayout {
+                                padding: 10px;
+                                Text { text: "Validation Error: " + validation-error; color: #FCA5A5; font-size: 12px; font-weight: 600; wrap: word-wrap; }
+                            }
+                        }
+
+                        // Execution Warning Strip
+                        Rectangle {
+                            border-radius: 11px;
+                            background: dry-run-mode ? #0F1E2E : #291610;
+                            border-width: 1px;
+                            border-color: dry-run-mode ? #0284C7 : #EA580C;
+                            HorizontalLayout {
+                                padding: 12px;
                                 Text {
-                                    text: plan-preview;
-                                    color: #CBD5E1;
+                                    text: dry-run-mode
+                                        ? "SAFE DRY-RUN ENABLED: Clicking Install will simulate all Btrfs, Limine, and Pacstrap steps without modifying any disk."
+                                        : (manual-dual-boot
+                                            ? "DUAL-BOOT WRITE: Preserves " + efi-partition + " and formats ONLY " + root-partition + " as Btrfs."
+                                            : "LIVE DISK ERASE: Clicking Install Now will repartition and erase " + disk-path + " with GPT + EFI + Btrfs.");
+                                    color: dry-run-mode ? #7DD3FC : #FDBA74;
                                     font-size: 12px;
+                                    font-weight: 600;
                                     wrap: word-wrap;
                                 }
                             }
                         }
+
+                        // 2x2 Visual Summary Grid
+                        HorizontalLayout {
+                            spacing: 12px;
+                            SummaryTile {
+                                horizontal-stretch: 1;
+                                heading: "LOCATION & LOCALE";
+                                line1: timezone;
+                                line2: "Locale: " + locale;
+                                line3: "Keyboard Layout: " + keyboard-layout;
+                            }
+                            SummaryTile {
+                                horizontal-stretch: 1;
+                                heading: "STORAGE & BOOTLOADER";
+                                line1: manual-dual-boot ? ("Dual-Boot: " + root-partition) : ("Erase Disk: " + disk-path);
+                                line2: "Btrfs (zstd:3) + Limine Bootloader";
+                                line3: "LUKS2: " + (enable-luks ? "Enabled" : "Disabled") + "  •  Secure Boot: " + (enable-secure-boot ? "Enabled" : "Off");
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            SummaryTile {
+                                horizontal-stretch: 1;
+                                heading: "HYBRID RUST ARCHITECTURE";
+                                line1: enable-rust-kernel ? "Hybrid Rust + BORE Kernel" : "Standard Arch Kernel";
+                                line2: "sched_ext: " + (enable-scx ? scx-summary : "In-kernel EEVDF");
+                                line3: "Rust Userland (sudo-rs / uutils): " + (enable-guarded-uutils ? "Enabled" : "Off");
+                            }
+                            SummaryTile {
+                                horizontal-stretch: 1;
+                                heading: "USER ACCOUNT & HOST";
+                                line1: username + "@" + hostname;
+                                line2: "Groups: wheel (sudo-rs), video, audio, storage";
+                                line3: "Desktop: KDE Plasma 6 Wayland (Swiss Obsidian)";
+                            }
+                        }
+
+                        if show-advanced-plan : Rectangle {
+                            min-height: 190px;
+                            border-radius: 10px;
+                            background: #090C12;
+                            border-width: 1px;
+                            border-color: #263147;
+                            VerticalLayout {
+                                padding: 12px;
+                                Text { text: plan-preview; color: #CBD5E1; font-size: 11px; wrap: word-wrap; }
+                            }
+                        }
                     }
                 }
 
-                Rectangle { vertical-stretch: 1; }
+                // STEP 6: LIVE INSTALLATION PROGRESS
+                if active-step == 6 : VerticalLayout {
+                    spacing: 14px;
+                    vertical-stretch: 1;
 
-                // Footer navigation
-                HorizontalLayout {
-                    spacing: 12px;
-                    alignment: end;
-
-                    if active-step > 0 : ActionButton {
-                        text: "Back";
-                        primary: false;
-                        enabled: !is-installing;
-                        clicked => { active-step -= 1; }
-                    }
-
-                    if active-step < 4 : ActionButton {
-                        text: "Continue";
-                        primary: true;
-                        enabled: !is-installing;
-                        clicked => {
-                            active-step += 1;
-                            if active-step == 4 { generate-plan(); }
+                    HorizontalLayout {
+                        alignment: space-between;
+                        VerticalLayout {
+                            spacing: 3px;
+                            Text {
+                                text: install-finished ? "ZenithOS Installed Successfully" : (is-installing ? "Installing ZenithOS..." : "Installation Execution");
+                                color: install-finished ? #4ADE80 : #F8FAFC;
+                                font-size: 22px;
+                                font-weight: 800;
+                            }
+                            Text { text: current-phase + " — " + install-status; color: #38BDF8; font-size: 12px; font-weight: 600; }
+                        }
+                        Text {
+                            text: Math.round(install-progress) + "%";
+                            color: #E85D2A;
+                            font-size: 24px;
+                            font-weight: 800;
+                            vertical-alignment: center;
                         }
                     }
 
-                    if active-step == 4 : ActionButton {
-                        text: is-installing ? "Running..." : (dry-run-mode ? "Run Dry-Run Install" : "Install ZenithOS");
-                        primary: true;
-                        enabled: !is-installing;
-                        clicked => { start-install(); }
+                    // Smooth Progress Track
+                    Rectangle {
+                        height: 10px;
+                        border-radius: 5px;
+                        background: #1B2335;
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            height: parent.height;
+                            width: parent.width * Math.clamp(install-progress / 100.0, 0.0, 1.0);
+                            border-radius: 5px;
+                            background: install-finished ? #22C55E : #E85D2A;
+                            animate width { duration: 180ms; easing: ease-out; }
+                        }
+                    }
+
+                    // 5-Phase Horizontal Stepper
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for phase-item[idx] in [
+                            { title: "1. Storage & Btrfs" },
+                            { title: "2. Base & Plasma 6" },
+                            { title: "3. Rust & Kernel" },
+                            { title: "4. Limine & User" },
+                            { title: "5. Complete" }
+                        ] : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 34px;
+                            border-radius: 8px;
+                            background: install-stage-index > idx ? #123125 : (install-stage-index == idx && is-installing ? #281B15 : #141925);
+                            border-width: 1px;
+                            border-color: install-stage-index > idx ? #22C55E : (install-stage-index == idx ? #E85D2A : #263147);
+                            Text {
+                                text: phase-item.title;
+                                color: install-stage-index > idx ? #4ADE80 : (install-stage-index == idx ? #F8FAFC : #64748B);
+                                font-size: 10px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "LIVE INSTALLATION STREAM"; color: #64748B; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; vertical-alignment: center; }
+                        PrimaryBtn {
+                            text: show-live-log ? "Hide Log" : "Show Log";
+                            primary: false;
+                            clicked => { show-live-log = !show-live-log; }
+                        }
+                    }
+
+                    if show-live-log : ScrollView {
+                        vertical-stretch: 1;
+                        Rectangle {
+                            background: #090C12;
+                            border-radius: 11px;
+                            border-width: 1px;
+                            border-color: #222C42;
+                            min-height: 220px;
+                            VerticalLayout {
+                                padding: 12px;
+                                Text { text: plan-preview; color: #CBD5E1; font-size: 11px; wrap: word-wrap; }
+                            }
+                        }
+                    }
+                }
+
+                // Footer Navigation Bar
+                Rectangle { height: 1px; background: #1F293D; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: space-between;
+
+                    Text {
+                        text: "Step " + (active-step + 1) + " of 7  •  ZenithOS Swiss Obsidian";
+                        color: #64748B;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        if active-step > 0 && active-step < 6 : PrimaryBtn {
+                            text: "← Back";
+                            primary: false;
+                            enabled: !is-installing;
+                            clicked => { active-step -= 1; }
+                        }
+                        if active-step < 5 : PrimaryBtn {
+                            text: "Next →";
+                            primary: true;
+                            enabled: !is-installing;
+                            clicked => {
+                                active-step += 1;
+                                if active-step == 5 { generate-plan(); }
+                            }
+                        }
+                        if active-step == 5 : PrimaryBtn {
+                            text: dry-run-mode ? "Run Safe Dry-Run" : "Install Now";
+                            primary: dry-run-mode;
+                            danger: !dry-run-mode;
+                            enabled: !is-installing;
+                            clicked => { start-install(); }
+                        }
                     }
                 }
             }

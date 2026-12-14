@@ -3,10 +3,13 @@
 //! live `sched_ext` / `ananicy-cpp` controller, and x86-64-v3/v4 repository manager.
 
 use std::fs;
+use std::io::Write;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -81,6 +84,18 @@ enum Commands {
         profile: String,
         #[arg(long, default_value_t = 30)]
         interval_secs: u64,
+    },
+    /// Pure-Rust live KDE Plasma 6 session initializer (replaces Bash zenith-live-init).
+    LiveInit,
+    /// Pure-Rust guarded uutils-coreutils & Rust userland manager (replaces Bash zenith-rust-userland-check).
+    Userland {
+        #[arg(default_value = "status")]
+        action: String,
+    },
+    /// Pure-Rust smart terminal launcher (Ghostty with automatic KDE Konsole fallback).
+    Terminal {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
     },
 }
 
@@ -176,6 +191,15 @@ fn main() -> Result<()> {
                 );
                 thread::sleep(Duration::from_secs(interval_secs.max(5)));
             }
+        }
+        Commands::LiveInit => {
+            run_live_init(&hw)?;
+        }
+        Commands::Userland { action } => {
+            manage_userland(&action)?;
+        }
+        Commands::Terminal { args } => {
+            launch_smart_terminal(&args)?;
         }
     }
     Ok(())
@@ -590,4 +614,317 @@ fn is_ac_online() -> bool {
         }
     }
     true
+}
+
+const UUTILS_SHIM_DIR: &str = "/usr/lib/zenith/uutils";
+const SAFE_UUTILS_APPLETS: &[&str] = &[
+    "cat",
+    "cp",
+    "cut",
+    "date",
+    "df",
+    "dirname",
+    "du",
+    "echo",
+    "env",
+    "head",
+    "ln",
+    "ls",
+    "mkdir",
+    "mv",
+    "nproc",
+    "pwd",
+    "readlink",
+    "realpath",
+    "rm",
+    "rmdir",
+    "seq",
+    "sha256sum",
+    "sleep",
+    "sort",
+    "stat",
+    "tail",
+    "tee",
+    "touch",
+    "tr",
+    "uname",
+    "uniq",
+    "wc",
+    "whoami",
+];
+
+fn find_in_path(bin: &str) -> Option<PathBuf> {
+    let direct = Path::new("/usr/bin").join(bin);
+    if direct.exists() {
+        return Some(direct);
+    }
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        let candidate = dir.join(bin);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn find_uutils_target(applet: &str) -> Option<PathBuf> {
+    if let Some(prefixed) = find_in_path(&format!("uu-{applet}")) {
+        return Some(prefixed);
+    }
+    find_in_path("uutils-coreutils").or_else(|| find_in_path("coreutils"))
+}
+
+fn manage_userland(action: &str) -> Result<()> {
+    let norm = action.trim().trim_start_matches('-').to_ascii_lowercase();
+    let shim_dir = Path::new(UUTILS_SHIM_DIR);
+    match norm.as_str() {
+        "status" => {
+            println!("=== ZenithOS Pragmatic Rust Userland Audit (Rust zenith-hwd) ===");
+            let bins = [
+                "sudo-rs",
+                "uutils-coreutils",
+                "coreutils",
+                "uu-ls",
+                "paru",
+                "zenith-ebpf-guard",
+                "zenith-ublk",
+                "scx-zenith",
+                "eza",
+                "bat",
+                "rg",
+                "fd",
+                "zoxide",
+                "starship",
+                "btm",
+                "ghostty",
+            ];
+            for bin in bins {
+                if let Some(p) = find_in_path(bin) {
+                    println!("  [OK] {bin:<18} -> {}", p.display());
+                } else {
+                    println!("  [--] {bin:<18} (not installed)");
+                }
+            }
+            let count = count_symlinks(shim_dir);
+            if count > 0 {
+                println!(
+                    "  [OK] Guarded uutils shim active at {} ({count} applets)",
+                    shim_dir.display()
+                );
+            } else {
+                println!("  [--] Guarded uutils shim not enabled");
+            }
+        }
+        "enable" => {
+            let count = enable_uutils_shims_in(shim_dir)?;
+            println!(
+                "Enabled {count} guarded Rust uutils-coreutils shims in {}.",
+                shim_dir.display()
+            );
+        }
+        "disable" => {
+            if shim_dir.exists() {
+                fs::remove_dir_all(shim_dir)?;
+            }
+            println!("Removed {}.", shim_dir.display());
+        }
+        other => bail!("unknown userland action `{other}` (use status|enable|disable)"),
+    }
+    Ok(())
+}
+
+fn count_symlinks(dir: &Path) -> usize {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|e| e.file_type().map(|t| t.is_symlink()).unwrap_or(false))
+        .count()
+}
+
+fn enable_uutils_shims_in(shim_dir: &Path) -> Result<usize> {
+    fs::create_dir_all(shim_dir)?;
+    let mut linked = 0usize;
+    for applet in SAFE_UUTILS_APPLETS {
+        if let Some(target) = find_uutils_target(applet) {
+            let link_path = shim_dir.join(applet);
+            let _ = fs::remove_file(&link_path);
+            symlink(&target, &link_path).with_context(|| {
+                format!(
+                    "failed creating uutils symlink {} -> {}",
+                    link_path.display(),
+                    target.display()
+                )
+            })?;
+            linked += 1;
+        }
+    }
+    if linked == 0 {
+        bail!("uutils-coreutils binary (`uu-*`, `uutils-coreutils`, or `coreutils`) not found");
+    }
+    Ok(linked)
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+        let meta = fs::symlink_metadata(&src_path)?;
+        if meta.file_type().is_symlink() {
+            let target = fs::read_link(&src_path)?;
+            let _ = fs::remove_file(&dst_path);
+            symlink(target, &dst_path)?;
+        } else if meta.is_dir() {
+            copy_dir_recursive(&src_path, &dst_path)?;
+        } else {
+            fs::copy(&src_path, &dst_path)?;
+            let _ = fs::set_permissions(&dst_path, meta.permissions());
+        }
+    }
+    Ok(())
+}
+
+fn run_live_init(hw: &HardwareProfile) -> Result<()> {
+    let live_user = "zenith";
+    let live_home = PathBuf::from(format!("/home/{live_user}"));
+
+    let user_exists = Command::new("id")
+        .arg(live_user)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !user_exists {
+        let status = Command::new("useradd")
+            .args([
+                "-m",
+                "-G",
+                "wheel,video,audio,storage,network",
+                "-s",
+                "/bin/bash",
+                live_user,
+            ])
+            .status()
+            .context("failed to run useradd for live user")?;
+        if !status.success() {
+            bail!("useradd failed creating live user `{live_user}`");
+        }
+    }
+
+    // Set default live session password (`zenith`) via piped stdin
+    if let Ok(mut child) = Command::new("chpasswd").stdin(Stdio::piped()).spawn() {
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = writeln!(stdin, "{live_user}:zenith");
+        }
+        let _ = child.wait();
+    }
+
+    fs::create_dir_all(&live_home)?;
+    let marker = live_home.join(".zenith-live-initialized");
+    if !marker.exists() && Path::new("/etc/skel").is_dir() {
+        copy_dir_recursive(Path::new("/etc/skel"), &live_home)?;
+        fs::write(&marker, "initialized-by-rust-zenith-hwd\n")?;
+    }
+
+    let desktop_dir = live_home.join("Desktop");
+    if let Ok(entries) = fs::read_dir(&desktop_dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.extension().and_then(|e| e.to_str()) == Some("desktop") {
+                let _ = fs::set_permissions(&p, fs::Permissions::from_mode(0o755));
+            }
+        }
+    }
+
+    let _ = Command::new("chown")
+        .args(["-R", &format!("{live_user}:{live_user}")])
+        .arg(&live_home)
+        .status();
+    let _ = fs::set_permissions(&live_home, fs::Permissions::from_mode(0o750));
+
+    if Path::new("/dev/ttyS0").exists() {
+        let _ = fs::set_permissions("/dev/ttyS0", fs::Permissions::from_mode(0o666));
+    }
+
+    // Enable guarded Rust uutils-coreutils shims in /usr/lib/zenith/uutils (interactive shells only)
+    if let Err(err) = enable_uutils_shims_in(Path::new(UUTILS_SHIM_DIR)) {
+        eprintln!("[zenith-hwd live-init] uutils shim notice: {err}");
+    }
+
+    // Apply live hardware optimization profile directly in-process
+    if let Err(err) = apply_profile(hw, PerformanceProfile::Balanced, true) {
+        eprintln!("[zenith-hwd live-init] hardware profile notice: {err}");
+    }
+
+    let msg = "[ZENITH-LIVE-READY] KDE Plasma 6 Obsidian + Hybrid Rust Live Session Initialized (Rust zenith-hwd)";
+    if let Ok(mut tty) = fs::OpenOptions::new().write(true).open("/dev/ttyS0") {
+        let _ = writeln!(tty, "{msg}");
+    }
+    println!("{msg}");
+    Ok(())
+}
+
+fn launch_smart_terminal(args: &[String]) -> Result<()> {
+    if let Some(ghostty) = find_in_path("ghostty") {
+        let started = Instant::now();
+        if let Ok(status) = Command::new(&ghostty).args(args).status() {
+            if status.success() || started.elapsed() >= Duration::from_secs(3) {
+                std::process::exit(status.code().unwrap_or(0));
+            }
+            let _ = Command::new("logger")
+                .args([
+                    "-t",
+                    "zenith-terminal",
+                    &format!(
+                        "Ghostty exited early (code={:?}); falling back to KDE Konsole.",
+                        status.code()
+                    ),
+                ])
+                .status();
+        }
+    }
+
+    if let Some(konsole) = find_in_path("konsole") {
+        let err = Command::new(konsole).args(args).exec();
+        return Err(err).context("failed to exec konsole");
+    }
+
+    let err = Command::new("xterm").args(args).exec();
+    Err(err).context("failed to exec fallback xterm")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copies_skel_directory_preserving_files_and_symlinks() {
+        let base = std::env::temp_dir().join(format!("zenith-hwd-skel-{}", std::process::id()));
+        let src = base.join("src");
+        let dst = base.join("dst");
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(src.join("Desktop")).unwrap();
+        fs::write(src.join(".bashrc"), "export ZENITH=1\n").unwrap();
+        fs::write(src.join("Desktop/app.desktop"), "[Desktop Entry]\n").unwrap();
+        symlink(".bashrc", src.join("bashrc.link")).unwrap();
+
+        copy_dir_recursive(&src, &dst).unwrap();
+        assert_eq!(
+            fs::read_to_string(dst.join(".bashrc")).unwrap(),
+            "export ZENITH=1\n"
+        );
+        assert!(dst.join("Desktop/app.desktop").exists());
+        assert!(
+            fs::symlink_metadata(dst.join("bashrc.link"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        let _ = fs::remove_dir_all(&base);
+    }
 }

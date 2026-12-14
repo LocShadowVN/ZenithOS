@@ -74,6 +74,7 @@ fn main() -> Result<()> {
     #[cfg(feature = "gui")]
     {
         let ui = ControlWindow::new()?;
+        let _ = slint::set_xdg_app_id("zenith-control");
         populate_ui(&ui, &hw, &iso, PerformanceProfile::Balanced);
 
         // Preview profile parameters when selecting a tile
@@ -174,6 +175,29 @@ fn main() -> Result<()> {
             spawn_live_action(&ui, "Installing detected GPU & microcode drivers...", spec);
         });
 
+        // Live attach Aya eBPF LSM hooks via Polkit
+        let ui_weak = ui.as_weak();
+        ui.on_attach_ebpf_lsm(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let spec = CommandSpec::elevated(
+                "/usr/bin/zenith-ebpf-guard",
+                ["attach", "--dry-run", "false"],
+            );
+            spawn_live_action(&ui, "Attaching pure-Rust Aya eBPF LSM hooks...", spec);
+        });
+
+        // Live enable guarded Rust uutils-coreutils shims via Polkit
+        let ui_weak = ui.as_weak();
+        ui.on_enable_rust_userland(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let spec = CommandSpec::elevated("/usr/bin/zenith-hwd", ["userland", "enable"]);
+            spawn_live_action(&ui, "Enabling guarded Rust uutils-coreutils shims...", spec);
+        });
+
         // Refresh live hardware & isolation telemetry
         let ui_weak = ui.as_weak();
         ui.on_refresh_telemetry(move || {
@@ -267,25 +291,19 @@ fn populate_live_badges(ui: &ControlWindow, hw: &HardwareProfile, iso: &Isolatio
     };
     ui.set_installed_kernels_text(ktext.into());
 
-    let layers_text = iso
+    let layer_items: Vec<IsolationLayerItem> = iso
         .layers
         .iter()
-        .map(|l| {
-            let status = if l.active {
-                "● ACTIVE"
-            } else {
-                "○ INACTIVE"
-            };
-            let rec = l
-                .recommendation
-                .as_deref()
-                .map(|r| format!("\n   Hint: {r}"))
-                .unwrap_or_default();
-            format!("{status}  {} ({})\n   {}{rec}", l.name, l.ring, l.detail)
+        .map(|l| IsolationLayerItem {
+            name: l.name.clone().into(),
+            ring: l.ring.clone().into(),
+            active: l.active,
+            weight: i32::from(l.weight),
+            detail: l.detail.clone().into(),
+            hint: l.recommendation.clone().unwrap_or_default().into(),
         })
-        .collect::<Vec<_>>()
-        .join("\n\n");
-    ui.set_isolation_layers_text(layers_text.into());
+        .collect();
+    ui.set_isolation_layers(slint::ModelRc::new(slint::VecModel::from(layer_items)));
 }
 
 #[cfg(feature = "gui")]
@@ -298,7 +316,7 @@ fn populate_ui(
     populate_live_badges(ui, hw, iso);
 
     let gpus = if hw.gpus.is_empty() {
-        "Generic/Virtual".to_string()
+        "Generic / Virtual Display".to_string()
     } else {
         hw.gpus
             .iter()
@@ -306,17 +324,25 @@ fn populate_ui(
             .collect::<Vec<_>>()
             .join(" + ")
     };
-    let hw_text = format!(
-        "CPU: {} ({} threads, {})\nGPU: {}\nRAM: {} MiB (zram: {} MiB zstd)\nRecommended sched_ext: {}",
-        hw.cpu_model,
-        hw.cpu_cores,
-        hw.isa_level.as_str(),
-        gpus,
-        hw.total_ram_mib,
-        hw.recommended_zram_mib(),
-        hw.recommended_scx_scheduler()
+    ui.set_cpu_detail(
+        format!(
+            "{} ({} threads, {})",
+            hw.cpu_model,
+            hw.cpu_cores,
+            hw.isa_level.as_str()
+        )
+        .into(),
     );
-    ui.set_hw_summary(hw_text.into());
+    ui.set_gpu_detail(gpus.into());
+    ui.set_ram_detail(
+        format!(
+            "{} MiB RAM  •  {} MiB zram (zstd)",
+            hw.total_ram_mib,
+            hw.recommended_zram_mib()
+        )
+        .into(),
+    );
+    ui.set_scx_recommended(hw.recommended_scx_scheduler().into());
 
     let (scx, args) = prof.scx_scheduler_cmd(hw);
     let sysctl = generate_sysctl_config(prof, hw);

@@ -19,10 +19,10 @@ IntensityAmount=0
 IntensityEffect=0
 
 [Colors:Button]
-BackgroundAlternate=22,27,38
-BackgroundNormal=30,37,52
+BackgroundAlternate=20,25,37
+BackgroundNormal=29,37,54
 DecorationFocus=232,93,42
-DecorationHover=56,189,248
+DecorationHover=232,93,42
 ForegroundActive=56,189,248
 ForegroundInactive=148,163,184
 ForegroundLink=56,189,248
@@ -33,10 +33,10 @@ ForegroundPositive=34,197,94
 ForegroundVisited=192,132,252
 
 [Colors:Complementary]
-BackgroundAlternate=15,17,23
-BackgroundNormal=22,27,38
+BackgroundAlternate=12,15,22
+BackgroundNormal=15,19,29
 DecorationFocus=232,93,42
-DecorationHover=56,189,248
+DecorationHover=232,93,42
 ForegroundActive=232,93,42
 ForegroundInactive=148,163,184
 ForegroundLink=56,189,248
@@ -47,10 +47,10 @@ ForegroundPositive=34,197,94
 ForegroundVisited=192,132,252
 
 [Colors:Header]
-BackgroundAlternate=15,17,23
-BackgroundNormal=15,17,23
+BackgroundAlternate=14,18,27
+BackgroundNormal=14,18,27
 DecorationFocus=232,93,42
-DecorationHover=56,189,248
+DecorationHover=232,93,42
 ForegroundActive=232,93,42
 ForegroundInactive=148,163,184
 ForegroundLink=56,189,248
@@ -61,10 +61,10 @@ ForegroundPositive=34,197,94
 ForegroundVisited=192,132,252
 
 [Colors:Header][Inactive]
-BackgroundAlternate=15,17,23
-BackgroundNormal=15,17,23
+BackgroundAlternate=12,15,22
+BackgroundNormal=12,15,22
 DecorationFocus=232,93,42
-DecorationHover=56,189,248
+DecorationHover=232,93,42
 ForegroundActive=232,93,42
 ForegroundInactive=100,116,139
 ForegroundLink=56,189,248
@@ -103,10 +103,10 @@ ForegroundPositive=34,197,94
 ForegroundVisited=192,132,252
 
 [Colors:View]
-BackgroundAlternate=18,22,31
-BackgroundNormal=22,27,38
+BackgroundAlternate=16,20,30
+BackgroundNormal=20,25,37
 DecorationFocus=232,93,42
-DecorationHover=56,189,248
+DecorationHover=232,93,42
 ForegroundActive=56,189,248
 ForegroundInactive=148,163,184
 ForegroundLink=56,189,248
@@ -117,10 +117,10 @@ ForegroundPositive=34,197,94
 ForegroundVisited=192,132,252
 
 [Colors:Window]
-BackgroundAlternate=22,27,38
-BackgroundNormal=15,17,23
+BackgroundAlternate=18,23,34
+BackgroundNormal=12,15,22
 DecorationFocus=232,93,42
-DecorationHover=56,189,248
+DecorationHover=232,93,42
 ForegroundActive=232,93,42
 ForegroundInactive=148,163,184
 ForegroundLink=56,189,248

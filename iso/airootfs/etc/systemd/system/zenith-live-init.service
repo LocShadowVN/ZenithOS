@@ -6,7 +6,7 @@ Before=display-manager.service sddm.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/local/bin/zenith-live-init
+ExecStart=/usr/bin/zenith-hwd live-init
 
 [Install]
 WantedBy=multi-user.target

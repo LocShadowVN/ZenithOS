@@ -43,6 +43,12 @@ package() {
     "${pkgdir}/usr/share/pixmaps/zenithos-logo.svg"
   install -Dm644 "${ai}/usr/share/icons/hicolor/scalable/apps/zenithos.svg" \
     "${pkgdir}/usr/share/icons/hicolor/scalable/apps/zenithos.svg"
+  install -Dm644 "${ai}/usr/share/icons/hicolor/scalable/apps/zenith-installer.svg" \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/zenith-installer.svg"
+  install -Dm644 "${ai}/usr/share/icons/hicolor/scalable/apps/zenith-control.svg" \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/zenith-control.svg"
+  install -Dm644 "${ai}/usr/share/icons/hicolor/scalable/apps/zenith-updater.svg" \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/zenith-updater.svg"
   install -Dm644 "${ai}/usr/share/icons/hicolor/scalable/apps/distributor-logo-zenithos.svg" \
     "${pkgdir}/usr/share/icons/hicolor/scalable/apps/distributor-logo-zenithos.svg"
 
@@ -68,6 +74,8 @@ package() {
     "${pkgdir}/etc/plymouth/plymouthd.conf"
 
   install -Dm644 "${ai}/etc/skel/.config/kdeglobals" "${pkgdir}/etc/skel/.config/kdeglobals"
+  install -Dm644 "${ai}/etc/skel/.config/breezerc" "${pkgdir}/etc/skel/.config/breezerc"
+  install -Dm644 "${ai}/etc/skel/.config/systemsettingsrc" "${pkgdir}/etc/skel/.config/systemsettingsrc"
   install -Dm644 "${ai}/etc/skel/.config/kwinrc" "${pkgdir}/etc/skel/.config/kwinrc"
   install -Dm644 "${ai}/etc/skel/.config/plasmarc" "${pkgdir}/etc/skel/.config/plasmarc"
   install -Dm644 "${ai}/etc/skel/.config/Kvantum/kvantum.kvconfig" "${pkgdir}/etc/skel/.config/Kvantum/kvantum.kvconfig"

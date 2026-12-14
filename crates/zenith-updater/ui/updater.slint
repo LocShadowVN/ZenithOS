@@ -1,226 +1,720 @@
-import { ScrollView, CheckBox, LineEdit } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 
-component PillButton inherits Rectangle {
-    in property <string> text;
-    in property <bool> primary: true;
-    in property <bool> enabled: true;
+export struct UpdateItem {
+    name: string,
+    old-version: string,
+    new-version: string,
+    category: string,
+    is-kernel: bool,
+}
+
+export struct SnapshotItem {
+    id: string,
+    kind: string,
+    detail: string,
+}
+
+component NavTab inherits Rectangle {
+    in property <string> label;
+    in property <string> badge: "";
+    in property <bool> active: false;
     callback clicked();
 
-    height: 38px;
-    min-width: 136px;
+    height: 42px;
     border-radius: 10px;
-    opacity: enabled ? 1.0 : 0.45;
-    background: primary ? (ta.has-hover && enabled ? #F26B3A : #E85D2A) : (ta.has-hover && enabled ? #283145 : #1E2534);
-    border-width: primary ? 0px : 1px;
-    border-color: #2A3347;
+    background: active ? #261914 : (ta.has-hover ? #192030 : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: #E85D2A;
 
-    Text {
-        text: root.text;
-        color: #FFFFFF;
-        font-size: 13px;
-        font-weight: 600;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 8px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                y: 18px;
+                background: active ? #E85D2A : #475569;
+            }
+            Text {
+                text: label;
+                color: active ? #F8FAFC : #94A3B8;
+                font-size: 13px;
+                font-weight: active ? 700 : 500;
+                vertical-alignment: center;
+            }
+        }
+
+        if badge != "" : Rectangle {
+            height: 20px;
+            border-radius: 10px;
+            background: active ? #E85D2A : #1E273A;
+            HorizontalLayout {
+                padding-left: 7px;
+                padding-right: 7px;
+                Text {
+                    text: badge;
+                    color: active ? #FFFFFF : #38BDF8;
+                    font-size: 10px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+        }
     }
 
     ta := TouchArea {
-        enabled: root.enabled;
+        mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
 }
 
-export component UpdaterWindow inherits Window {
-    title: "ZenithOS Update & Btrfs Rollback Center";
-    preferred-width: 960px;
-    preferred-height: 660px;
-    background: #0F1117;
+component ActionBtn inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: true;
+    in property <bool> subtle-danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
 
-    in-out property <string> status-banner: "System ready. Pre-update Btrfs snapshots & auto-recovery enabled.";
-    in-out property <string> pkg-count: "0 packages tracked";
-    in-out property <string> pending-list: "Click 'Check Updates' to query pacman / AUR.";
-    in-out property <string> snapshot-list: "No snapshots discovered yet.";
-    in-out property <string> rollback-target: "";
+    height: 36px;
+    min-width: 112px;
+    border-radius: 9px;
+    opacity: enabled ? 1.0 : 0.45;
+    background: primary
+        ? (ta.has-hover && enabled ? #F26B3A : #E85D2A)
+        : (subtle-danger
+            ? (ta.has-hover && enabled ? #4A1D24 : #2E1519)
+            : (ta.has-hover && enabled ? #28334A : #1B2232));
+    border-width: primary ? 0px : 1px;
+    border-color: subtle-danger ? #EF4444 : #2D384F;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: subtle-danger ? #FCA5A5 : #FFFFFF;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component FilterChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 15px;
+    background: selected ? #E85D2A : (ta.has-hover ? #232C40 : #161C2A);
+    border-width: 1px;
+    border-color: selected ? #F26B3A : #2A354D;
+
+    HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 13px;
+        alignment: center;
+        Text {
+            text: label;
+            color: selected ? #FFFFFF : #CBD5E1;
+            font-size: 11px;
+            font-weight: selected ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component PolicySwitchCard inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> badge: "";
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+
+    min-height: 64px;
+    border-radius: 12px;
+    background: checked ? #1B2130 : (ta.has-hover && enabled ? #181E2C : #131824);
+    border-width: 1px;
+    border-color: checked ? #E85D2A : #263147;
+
+    HorizontalLayout {
+        padding: 13px;
+        spacing: 14px;
+        alignment: space-between;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text { text: title; color: #F8FAFC; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                if badge != "" : Rectangle {
+                    height: 18px;
+                    border-radius: 9px;
+                    background: #1C273D;
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        Text { text: badge; color: #38BDF8; font-size: 9px; font-weight: 700; vertical-alignment: center; }
+                    }
+                }
+            }
+            Text { text: subtitle; color: #94A3B8; font-size: 11px; wrap: word-wrap; }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 44px;
+                height: 24px;
+                border-radius: 12px;
+                background: checked ? #E85D2A : #283349;
+                Rectangle {
+                    x: checked ? 22px : 2px;
+                    y: 2px;
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: #FFFFFF;
+                    animate x { duration: 140ms; easing: ease-out; }
+                }
+            }
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: enabled ? pointer : default;
+        clicked => { root.checked = !root.checked; }
+    }
+}
+
+export component UpdaterWindow inherits Window {
+    title: "ZenithOS Update & Btrfs Snapshot Center";
+    preferred-width: 1040px;
+    preferred-height: 680px;
+    min-width: 900px;
+    min-height: 600px;
+    background: #0B0E15;
+
+    // Tabs: 0=Updates, 1=Btrfs Snapshots, 2=Safety & Policy, 3=Transaction Log
+    in-out property <int> active-tab: 0;
+
+    in-out property <string> status-banner: "Pre-update Btrfs snapshots & automatic rollback protection ready.";
+    in-out property <string> pkg-count: "0 Arch packages";
+    in-out property <int> total-updates-count: 0;
+    in-out property <int> kernel-updates-count: 0;
+    in-out property <string> update-filter: "All";
+    in-out property <[UpdateItem]> visible-updates: [];
+    in-out property <[SnapshotItem]> snapshots: [];
+    in-out property <string> manual-snapshot-label: "manual";
+    in-out property <string> updates-empty-hint: "Click 'Check Updates' to scan Arch & CachyOS repositories.";
+
     in-out property <bool> include-aur: true;
     in-out property <bool> auto-rollback: true;
     in-out property <bool> dry-run-mode: false;
     in-out property <bool> is-busy: false;
     in-out property <float> progress-percent: 0.0;
+    in-out property <int> pipeline-stage-index: 0;
     in-out property <string> active-stage: "Idle";
     in-out property <string> tx-log: "";
 
     callback check-updates();
+    callback filter-updates(string);
     callback run-transactional-upgrade();
-    callback create-manual-snapshot();
-    callback trigger-rollback();
+    callback create-manual-snapshot(string);
+    callback rollback-snapshot(string);
 
-    VerticalLayout {
-        padding: 20px;
-        spacing: 14px;
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 16px;
 
-        // Header
+        // Left Sidebar Navigation
         Rectangle {
-            border-radius: 14px;
-            background: #161B26;
+            width: 224px;
+            border-radius: 16px;
+            background: #111622;
             border-width: 1px;
-            border-color: #2A3347;
-            HorizontalLayout {
-                padding: 18px;
-                spacing: 16px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 4px;
-                    Text {
-                        text: "ZenithOS Transactional Updater";
-                        color: #F1F5F9;
-                        font-size: 20px;
-                        font-weight: 700;
-                    }
-                    Text {
-                        text: status-banner;
-                        color: #38BDF8;
-                        font-size: 13px;
-                    }
-                }
-                Rectangle {
-                    border-radius: 8px;
-                    background: #1E2534;
-                    border-width: 1px;
-                    border-color: #2A3347;
-                    HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 12px;
+            border-color: #222C42;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        border-radius: 9px;
+                        background: #1C2333;
+                        border-width: 1px;
+                        border-color: #E85D2A;
                         Text {
-                            text: pkg-count;
-                            color: #22C55E;
-                            font-size: 12px;
-                            font-weight: 600;
+                            text: "Z";
+                            color: #E85D2A;
+                            font-size: 18px;
+                            font-weight: 900;
+                            horizontal-alignment: center;
                             vertical-alignment: center;
                         }
                     }
-                }
-            }
-        }
-
-        // Controls
-        HorizontalLayout {
-            spacing: 12px;
-            CheckBox { text: "AUR (paru)"; checked <=> include-aur; enabled: !is-busy; }
-            CheckBox { text: "Auto-rollback on failure"; checked <=> auto-rollback; enabled: !is-busy; }
-            CheckBox { text: "Dry-run"; checked <=> dry-run-mode; enabled: !is-busy; }
-            Rectangle { horizontal-stretch: 1; }
-            PillButton { text: "Check Updates"; primary: false; enabled: !is-busy; clicked => { check-updates(); } }
-            PillButton { text: "Manual Snapshot"; primary: false; enabled: !is-busy; clicked => { create-manual-snapshot(); } }
-            PillButton { text: is-busy ? "Working..." : "Safe Upgrade"; primary: true; enabled: !is-busy; clicked => { run-transactional-upgrade(); } }
-        }
-
-        // Live Progress Strip
-        Rectangle {
-            border-radius: 10px;
-            background: #161B26;
-            border-width: 1px;
-            border-color: #2A3347;
-            VerticalLayout {
-                padding: 10px;
-                spacing: 6px;
-                HorizontalLayout {
-                    Text {
-                        text: "Pipeline Stage: " + active-stage;
-                        color: is-busy ? #38BDF8 : #94A3B8;
-                        font-size: 12px;
-                        font-weight: 600;
-                        horizontal-stretch: 1;
-                    }
-                    Text {
-                        text: Math.round(progress-percent) + "%";
-                        color: #E85D2A;
-                        font-size: 12px;
-                        font-weight: 700;
+                    VerticalLayout {
+                        alignment: center;
+                        Text { text: "ZENITH UPDATE"; color: #F8FAFC; font-size: 14px; font-weight: 800; letter-spacing: 0.8px; }
+                        Text { text: "Btrfs Time-Machine"; color: #64748B; font-size: 10px; font-weight: 600; }
                     }
                 }
+
+                Rectangle { height: 1px; background: #1F293D; }
+
+                NavTab {
+                    label: "System Updates";
+                    badge: total-updates-count > 0 ? (total-updates-count + "") : "";
+                    active: active-tab == 0;
+                    clicked => { active-tab = 0; }
+                }
+                NavTab {
+                    label: "Btrfs Snapshots";
+                    badge: snapshots.length > 0 ? (snapshots.length + "") : "";
+                    active: active-tab == 1;
+                    clicked => { active-tab = 1; }
+                }
+                NavTab { label: "Safety & Policy"; active: active-tab == 2; clicked => { active-tab = 2; } }
+                NavTab {
+                    label: "Transaction Log";
+                    badge: is-busy ? (Math.round(progress-percent) + "%") : "";
+                    active: active-tab == 3;
+                    clicked => { active-tab = 3; }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
                 Rectangle {
-                    height: 6px;
-                    border-radius: 3px;
-                    background: #1E2534;
-                    Rectangle {
-                        x: 0px;
-                        y: 0px;
-                        height: parent.height;
-                        width: parent.width * Math.clamp(progress-percent / 100.0, 0.0, 1.0);
-                        border-radius: 3px;
-                        background: #E85D2A;
+                    border-radius: 12px;
+                    background: #141925;
+                    border-width: 1px;
+                    border-color: auto-rollback ? #1F3B2E : #4A3519;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 4px;
+                        Text { text: "ALPM TRACKED"; color: #94A3B8; font-size: 9px; font-weight: 700; letter-spacing: 0.7px; }
+                        Text { text: pkg-count; color: #F8FAFC; font-size: 13px; font-weight: 700; }
+                        Text {
+                            text: auto-rollback ? "● Auto-Rollback: ON" : "○ Auto-Rollback: OFF";
+                            color: auto-rollback ? #4ADE80 : #FBBF24;
+                            font-size: 10px;
+                            font-weight: 600;
+                        }
                     }
                 }
             }
         }
 
-        // Split panels: Pending Updates + Btrfs Snapshots & Rollback
-        HorizontalLayout {
-            spacing: 16px;
-            vertical-stretch: 1;
+        // Main Workspace
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 16px;
+            background: #111622;
+            border-width: 1px;
+            border-color: #222C42;
 
-            Rectangle {
-                horizontal-stretch: 1;
-                border-radius: 12px;
-                background: #161B26;
-                border-width: 1px;
-                border-color: #2A3347;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-                    Text { text: "Pending Package Updates"; color: #F1F5F9; font-size: 14px; font-weight: 700; }
-                    ScrollView {
-                        vertical-stretch: 1;
-                        Text { text: pending-list; color: #CBD5E1; font-size: 12px; wrap: word-wrap; }
-                    }
-                }
-            }
+            VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
 
-            Rectangle {
-                horizontal-stretch: 1;
-                border-radius: 12px;
-                background: #161B26;
-                border-width: 1px;
-                border-color: #2A3347;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-                    Text { text: "Btrfs Recovery Snapshots (/.snapshots)"; color: #E85D2A; font-size: 14px; font-weight: 700; }
-                    ScrollView {
-                        vertical-stretch: 1;
-                        Text { text: snapshot-list; color: #CBD5E1; font-size: 12px; wrap: word-wrap; }
+                // TAB 0: SYSTEM UPDATES
+                if active-tab == 0 : VerticalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    // Hero Action Strip
+                    Rectangle {
+                        border-radius: 14px;
+                        background: #151C2B;
+                        border-width: 1px;
+                        border-color: #28354F;
+                        HorizontalLayout {
+                            padding: 16px;
+                            spacing: 14px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text {
+                                    text: total-updates-count > 0 ? (total-updates-count + " Package Updates Available") : "Transactional System Updates";
+                                    color: #F8FAFC;
+                                    font-size: 20px;
+                                    font-weight: 800;
+                                }
+                                Text { text: status-banner; color: #38BDF8; font-size: 12px; wrap: word-wrap; }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
+                                VerticalLayout {
+                                    alignment: center;
+                                    ActionBtn {
+                                        text: "Check Updates";
+                                        primary: false;
+                                        enabled: !is-busy;
+                                        clicked => { check-updates(); }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    ActionBtn {
+                                        text: is-busy ? "Upgrading..." : "Safe Upgrade";
+                                        primary: true;
+                                        enabled: !is-busy;
+                                        clicked => { run-transactional-upgrade(); }
+                                    }
+                                }
+                            }
+                        }
                     }
+
+                    // 5-Stage Transactional Pipeline Strip
+                    Rectangle {
+                        border-radius: 11px;
+                        background: #141925;
+                        border-width: 1px;
+                        border-color: #242F44;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                for st[idx] in [
+                                    { name: "1. Pre-Snapshot" },
+                                    { name: "2. Pacman" },
+                                    { name: "3. AUR Sync" },
+                                    { name: "4. Limine" },
+                                    { name: "5. Prune" }
+                                ] : Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 26px;
+                                    border-radius: 7px;
+                                    background: pipeline-stage-index > idx ? #123125 : (pipeline-stage-index == idx && is-busy ? #281B15 : #1A2131);
+                                    border-width: 1px;
+                                    border-color: pipeline-stage-index > idx ? #22C55E : (pipeline-stage-index == idx && is-busy ? #E85D2A : #263147);
+                                    Text {
+                                        text: st.name;
+                                        color: pipeline-stage-index > idx ? #4ADE80 : (pipeline-stage-index == idx && is-busy ? #F8FAFC : #64748B);
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                height: 6px;
+                                border-radius: 3px;
+                                background: #1E2534;
+                                Rectangle {
+                                    x: 0px;
+                                    y: 0px;
+                                    height: parent.height;
+                                    width: parent.width * Math.clamp(progress-percent / 100.0, 0.0, 1.0);
+                                    border-radius: 3px;
+                                    background: progress-percent >= 100.0 ? #22C55E : #E85D2A;
+                                    animate width { duration: 180ms; easing: ease-out; }
+                                }
+                            }
+                        }
+                    }
+
+                    // Category Filter Row
                     HorizontalLayout {
                         spacing: 8px;
-                        LineEdit {
-                            horizontal-stretch: 1;
-                            text <=> rollback-target;
-                            placeholder-text: "Snapshot ID (e.g. pre-upgrade-...)";
+                        alignment: start;
+                        FilterChip {
+                            label: "All (" + total-updates-count + ")";
+                            selected: update-filter == "All";
+                            clicked => { update-filter = "All"; filter-updates("All"); }
                         }
-                        PillButton {
-                            text: "Rollback";
-                            primary: false;
-                            enabled: !is-busy;
-                            clicked => { trigger-rollback(); }
+                        FilterChip {
+                            label: "Kernel & Core (" + kernel-updates-count + ")";
+                            selected: update-filter == "Kernel";
+                            clicked => { update-filter = "Kernel"; filter-updates("Kernel"); }
+                        }
+                        FilterChip {
+                            label: "Applications (" + (total-updates-count - kernel-updates-count) + ")";
+                            selected: update-filter == "Apps";
+                            clicked => { update-filter = "Apps"; filter-updates("Apps"); }
+                        }
+                    }
+
+                    // Categorized Updates List
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 8px;
+                            if visible-updates.length == 0 : Rectangle {
+                                height: 110px;
+                                border-radius: 12px;
+                                background: #141925;
+                                border-width: 1px;
+                                border-color: #242F44;
+                                VerticalLayout {
+                                    padding: 20px;
+                                    alignment: center;
+                                    spacing: 4px;
+                                    Text { text: updates-empty-hint; color: #CBD5E1; font-size: 13px; font-weight: 600; horizontal-alignment: center; }
+                                    Text { text: "Every upgrade creates an atomic Btrfs snapshot before touching packages."; color: #64748B; font-size: 11px; horizontal-alignment: center; }
+                                }
+                            }
+                            for item in visible-updates : Rectangle {
+                                height: 56px;
+                                border-radius: 10px;
+                                background: #141925;
+                                border-width: 1px;
+                                border-color: item.is-kernel ? #6B3410 : #242F44;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 10px;
+                                    alignment: space-between;
+                                    HorizontalLayout {
+                                        spacing: 10px;
+                                        Rectangle {
+                                            height: 20px;
+                                            border-radius: 6px;
+                                            y: 18px;
+                                            background: item.is-kernel ? #3B2014 : #17273C;
+                                            HorizontalLayout {
+                                                padding-left: 8px;
+                                                padding-right: 8px;
+                                                Text {
+                                                    text: item.category;
+                                                    color: item.is-kernel ? #FB923C : #38BDF8;
+                                                    font-size: 9px;
+                                                    font-weight: 700;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+                                        Text { text: item.name; color: #F8FAFC; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Text { text: item.old-version; color: #64748B; font-size: 11px; vertical-alignment: center; }
+                                        Text { text: "→"; color: #E85D2A; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                                        Text { text: item.new-version; color: #4ADE80; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
 
-        // Transaction log
-        Rectangle {
-            height: 150px;
-            border-radius: 12px;
-            background: #0B0E14;
-            border-width: 1px;
-            border-color: #2A3347;
-            VerticalLayout {
-                padding: 12px;
-                spacing: 4px;
-                Text { text: "Live Transaction & Recovery Stream"; color: #94A3B8; font-size: 11px; font-weight: 700; }
-                ScrollView {
+                // TAB 1: BTRFS SNAPSHOTS TIME-MACHINE
+                if active-tab == 1 : VerticalLayout {
+                    spacing: 12px;
                     vertical-stretch: 1;
-                    Text { text: tx-log; color: #CBD5E1; font-size: 11px; wrap: word-wrap; }
+
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text { text: "Btrfs Recovery Snapshots (/.snapshots)"; color: #F8FAFC; font-size: 22px; font-weight: 800; }
+                        Text { text: "Create instant zero-overhead copy-on-write checkpoints or restore your root filesystem (`@`) with one click."; color: #94A3B8; font-size: 12px; wrap: word-wrap; }
+                    }
+
+                    // Create Recovery Point Bar
+                    Rectangle {
+                        border-radius: 12px;
+                        background: #151C2B;
+                        border-width: 1px;
+                        border-color: #28354F;
+                        HorizontalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                text <=> manual-snapshot-label;
+                                placeholder-text: "Recovery point label (e.g. before-gpu-driver)";
+                            }
+                            ActionBtn {
+                                text: "Create Snapshot";
+                                primary: true;
+                                enabled: !is-busy;
+                                clicked => { create-manual-snapshot(manual-snapshot-label); }
+                            }
+                        }
+                    }
+
+                    // Interactive Snapshot Cards
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 8px;
+                            if snapshots.length == 0 : Rectangle {
+                                height: 110px;
+                                border-radius: 12px;
+                                background: #141925;
+                                border-width: 1px;
+                                border-color: #242F44;
+                                VerticalLayout {
+                                    padding: 20px;
+                                    alignment: center;
+                                    spacing: 4px;
+                                    Text { text: "No Btrfs snapshots discovered in /.snapshots yet."; color: #CBD5E1; font-size: 13px; font-weight: 600; horizontal-alignment: center; }
+                                    Text { text: "Click 'Create Snapshot' above or run Safe Upgrade to capture your first recovery point."; color: #64748B; font-size: 11px; horizontal-alignment: center; }
+                                }
+                            }
+                            for snap in snapshots : Rectangle {
+                                height: 66px;
+                                border-radius: 11px;
+                                background: #141925;
+                                border-width: 1px;
+                                border-color: #263147;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 12px;
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: start;
+                                            Text { text: snap.id; color: #F8FAFC; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                                            Rectangle {
+                                                height: 18px;
+                                                border-radius: 9px;
+                                                background: #1C273D;
+                                                HorizontalLayout {
+                                                    padding-left: 8px;
+                                                    padding-right: 8px;
+                                                    Text { text: snap.kind; color: #38BDF8; font-size: 9px; font-weight: 700; vertical-alignment: center; }
+                                                }
+                                            }
+                                        }
+                                        Text { text: snap.detail; color: #94A3B8; font-size: 11px; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ActionBtn {
+                                            text: "Restore Snapshot";
+                                            primary: false;
+                                            subtle-danger: true;
+                                            enabled: !is-busy;
+                                            clicked => {
+                                                active-tab = 3;
+                                                rollback-snapshot(snap.id);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // TAB 2: SAFETY & POLICY
+                if active-tab == 2 : VerticalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text { text: "Transactional Safety & Update Policy"; color: #F8FAFC; font-size: 22px; font-weight: 800; }
+                        Text { text: "Configure how ZenithOS safeguards rolling Arch & AUR updates with automatic Btrfs recovery."; color: #94A3B8; font-size: 12px; wrap: word-wrap; }
+                    }
+
+                    PolicySwitchCard {
+                        title: "Include AUR Packages via paru (Rust AUR Helper)";
+                        badge: "PARU";
+                        subtitle: "Runs `paru -Sua --noconfirm` after official Arch/CachyOS packages succeed.";
+                        checked <=> include-aur;
+                        enabled: !is-busy;
+                    }
+                    PolicySwitchCard {
+                        title: "Automatic Btrfs Rollback on Transaction Failure";
+                        badge: "SELF-HEALING";
+                        subtitle: "Automatically restores `@` to the pre-upgrade snapshot if pacman or AUR fails mid-upgrade.";
+                        checked <=> auto-rollback;
+                        enabled: !is-busy;
+                    }
+                    PolicySwitchCard {
+                        title: "Safe Dry-Run Preview Mode";
+                        badge: "SIMULATION";
+                        subtitle: "Validate snapshot, upgrade, and rollback pipelines without writing to your filesystem.";
+                        checked <=> dry-run-mode;
+                        enabled: !is-busy;
+                    }
+
+                    Rectangle {
+                        border-radius: 12px;
+                        background: #141925;
+                        border-width: 1px;
+                        border-color: #242F44;
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 4px;
+                            Text { text: "LIMINE & RETENTION GUARANTEE"; color: #E85D2A; font-size: 11px; font-weight: 800; letter-spacing: 0.7px; }
+                            Text { text: "• Atomic `/boot/limine.conf` refresh after every upgrade (boot up to 8 recent snapshots directly from UEFI menu)."; color: #CBD5E1; font-size: 12px; wrap: word-wrap; }
+                            Text { text: "• Automatic retention pruning keeps the 10 newest snapshots to prevent root partition bloat."; color: #CBD5E1; font-size: 12px; wrap: word-wrap; }
+                        }
+                    }
+                }
+
+                // TAB 3: TRANSACTION LOG
+                if active-tab == 3 : VerticalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        VerticalLayout {
+                            spacing: 3px;
+                            Text { text: "Live Transaction & Recovery Stream"; color: #F8FAFC; font-size: 22px; font-weight: 800; }
+                            Text { text: "Active Stage: " + active-stage + "  •  " + status-banner; color: #38BDF8; font-size: 12px; }
+                        }
+                        Text { text: Math.round(progress-percent) + "%"; color: #E85D2A; font-size: 22px; font-weight: 800; vertical-alignment: center; }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: 12px;
+                        background: #090C12;
+                        border-width: 1px;
+                        border-color: #222C42;
+                        VerticalLayout {
+                            padding: 12px;
+                            ScrollView {
+                                vertical-stretch: 1;
+                                Text {
+                                    text: tx-log == "" ? "No transaction output yet. Run Check Updates, Create Snapshot, or Safe Upgrade." : tx-log;
+                                    color: #CBD5E1;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

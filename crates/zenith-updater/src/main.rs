@@ -2,6 +2,7 @@
 mod engine;
 
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -13,6 +14,7 @@ use zenith_core::btrfs::{self, SnapshotKind};
 use zenith_core::exec::{
     CommandRunner, CommandSpec, DryRunRunner, StreamLine, SystemRunner, is_effective_root,
 };
+use zenith_core::pacman::PackageUpdate;
 
 #[cfg(feature = "gui")]
 slint::include_modules!();
@@ -189,8 +191,52 @@ fn main() -> Result<()> {
 }
 
 #[cfg(feature = "gui")]
+fn stage_index_from_percent(pct: f32) -> i32 {
+    if pct >= 95.0 {
+        5
+    } else if pct >= 82.0 {
+        3
+    } else if pct >= 58.0 {
+        2
+    } else if pct >= 28.0 {
+        1
+    } else {
+        0
+    }
+}
+
+#[cfg(feature = "gui")]
+fn rebuild_updates_model(ui: &UpdaterWindow, updates: &[PackageUpdate], filter: &str) {
+    let kernel_count = updates.iter().filter(|u| u.is_kernel).count() as i32;
+    ui.set_total_updates_count(updates.len() as i32);
+    ui.set_kernel_updates_count(kernel_count);
+
+    let items: Vec<UpdateItem> = updates
+        .iter()
+        .filter(|u| match filter {
+            "Kernel" => u.is_kernel,
+            "Apps" => !u.is_kernel,
+            _ => true,
+        })
+        .map(|u| UpdateItem {
+            name: u.name.clone().into(),
+            old_version: u.old_version.clone().into(),
+            new_version: u.new_version.clone().into(),
+            category: if u.is_kernel {
+                "KERNEL / CORE".into()
+            } else {
+                "APPLICATION".into()
+            },
+            is_kernel: u.is_kernel,
+        })
+        .collect();
+    ui.set_visible_updates(slint::ModelRc::new(slint::VecModel::from(items)));
+}
+
+#[cfg(feature = "gui")]
 fn run_gui(dry_run: bool) -> Result<()> {
     let ui = UpdaterWindow::new()?;
+    let _ = slint::set_xdg_app_id("zenith-updater");
     let cfg = UpdaterConfig::default();
 
     let pkg_count = count_installed_packages(Path::new("/var/lib/pacman/local"));
@@ -198,8 +244,24 @@ fn run_gui(dry_run: bool) -> Result<()> {
     ui.set_dry_run_mode(dry_run);
     refresh_snapshots(&ui, &cfg);
 
+    let cached_updates: Arc<Mutex<Vec<PackageUpdate>>> = Arc::new(Mutex::new(Vec::new()));
+
+    // Filter displayed updates by category
+    {
+        let ui_weak = ui.as_weak();
+        let cache = cached_updates.clone();
+        ui.on_filter_updates(move |filter| {
+            if let Some(ui) = ui_weak.upgrade()
+                && let Ok(guard) = cache.lock()
+            {
+                rebuild_updates_model(&ui, &guard, &filter);
+            }
+        });
+    }
+
     // Background update check
     let ui_weak = ui.as_weak();
+    let cache_check = cached_updates.clone();
     ui.on_check_updates(move || {
         let Some(ui) = ui_weak.upgrade() else {
             return;
@@ -210,32 +272,28 @@ fn run_gui(dry_run: bool) -> Result<()> {
         ui.set_is_busy(true);
         ui.set_active_stage("Checking Repositories".into());
         ui.set_progress_percent(25.0);
-        ui.set_status_banner("Querying Arch repositories...".into());
+        ui.set_status_banner("Querying Arch & CachyOS repositories...".into());
 
         let worker_ui = ui.as_weak();
+        let cache_store = cache_check.clone();
         std::thread::spawn(move || {
             let updates = check_pending_updates(&SystemRunner);
+            if let Ok(mut guard) = cache_store.lock() {
+                *guard = updates.clone();
+            }
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = worker_ui.upgrade() {
                     ui.set_is_busy(false);
                     ui.set_progress_percent(100.0);
                     ui.set_active_stage("Idle".into());
+                    let filter = ui.get_update_filter().to_string();
+                    rebuild_updates_model(&ui, &updates, &filter);
                     if updates.is_empty() {
-                        ui.set_pending_list(
-                            "System up to date (or pacman/checkupdates unavailable on host)."
-                                .into(),
+                        ui.set_updates_empty_hint(
+                            "System is up to date (0 pending updates found).".into(),
                         );
                         ui.set_status_banner("Update check completed: 0 pending updates.".into());
                     } else {
-                        let text = updates
-                            .iter()
-                            .map(|u| {
-                                let k = if u.is_kernel { " [KERNEL]" } else { "" };
-                                format!("{}  {} -> {}{k}", u.name, u.old_version, u.new_version)
-                            })
-                            .collect::<Vec<_>>()
-                            .join("\n");
-                        ui.set_pending_list(text.into());
                         ui.set_status_banner(
                             format!("{} updates ready for transactional upgrade.", updates.len())
                                 .into(),
@@ -246,16 +304,25 @@ fn run_gui(dry_run: bool) -> Result<()> {
         });
     });
 
-    // Background manual snapshot
+    // Background manual snapshot with custom label
     let ui_weak = ui.as_weak();
     let cfg_snap = cfg.clone();
-    ui.on_create_manual_snapshot(move || {
+    ui.on_create_manual_snapshot(move |label_raw| {
         let Some(ui) = ui_weak.upgrade() else {
             return;
         };
         if ui.get_is_busy() {
             return;
         }
+        let clean_label: String = label_raw
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        let label = if clean_label.is_empty() {
+            "manual".to_string()
+        } else {
+            clean_label
+        };
         let dry = ui.get_dry_run_mode();
         ui.set_is_busy(true);
         ui.set_active_stage("Creating Snapshot".into());
@@ -270,7 +337,7 @@ fn run_gui(dry_run: bool) -> Result<()> {
                     &cfg_clone.root_subvol,
                     &cfg_clone.snapshots_dir,
                     SnapshotKind::Manual,
-                    "gui",
+                    &label,
                     true,
                 )
                 .map(|s| s.id)
@@ -281,7 +348,7 @@ fn run_gui(dry_run: bool) -> Result<()> {
                     &cfg_clone.root_subvol,
                     &cfg_clone.snapshots_dir,
                     SnapshotKind::Manual,
-                    "gui",
+                    &label,
                     true,
                 )
                 .map(|s| s.id)
@@ -289,7 +356,7 @@ fn run_gui(dry_run: bool) -> Result<()> {
             } else {
                 let spec = CommandSpec::elevated(
                     "/usr/bin/zenith-updater",
-                    ["--dry-run", "false", "snapshot", "gui"],
+                    ["--dry-run", "false", "snapshot", &label],
                 );
                 SystemRunner
                     .run(&spec)
@@ -303,13 +370,16 @@ fn run_gui(dry_run: bool) -> Result<()> {
                     ui.set_active_stage("Idle".into());
                     match res {
                         Ok(id) => {
-                            ui.set_rollback_target(id.clone().into());
+                            ui.set_status_banner(format!("Created recovery point: {id}").into());
                             ui.set_tx_log(
                                 format!("Created manual snapshot: {id} (dry-run={dry})").into(),
                             );
                             refresh_snapshots(&ui, &cfg_clone);
                         }
-                        Err(e) => ui.set_tx_log(format!("Snapshot failed: {e}").into()),
+                        Err(e) => {
+                            ui.set_status_banner(format!("Snapshot failed: {e}").into());
+                            ui.set_tx_log(format!("Snapshot failed: {e}").into());
+                        }
                     }
                 }
             });
@@ -351,6 +421,7 @@ fn run_gui(dry_run: bool) -> Result<()> {
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(ui) = ui_step.upgrade() {
                         ui.set_progress_percent(pct);
+                        ui.set_pipeline_stage_index(stage_index_from_percent(pct));
                         ui.set_active_stage(stage.into());
                         ui.set_tx_log(snap.into());
                     }
@@ -438,6 +509,7 @@ fn run_gui(dry_run: bool) -> Result<()> {
                     match res {
                         Ok(summary) => {
                             ui.set_progress_percent(100.0);
+                            ui.set_pipeline_stage_index(5);
                             ui.set_active_stage("Complete".into());
                             ui.set_status_banner(summary.into());
                             refresh_snapshots(&ui, &run_cfg);
@@ -452,19 +524,19 @@ fn run_gui(dry_run: bool) -> Result<()> {
         });
     });
 
-    // Background snapshot rollback
+    // Background 1-click snapshot rollback from card
     let ui_weak = ui.as_weak();
     let cfg_rb = cfg.clone();
-    ui.on_trigger_rollback(move || {
+    ui.on_rollback_snapshot(move |target_raw| {
         let Some(ui) = ui_weak.upgrade() else {
             return;
         };
         if ui.get_is_busy() {
             return;
         }
-        let target = ui.get_rollback_target().to_string();
+        let target = target_raw.to_string();
         if target.trim().is_empty() {
-            ui.set_status_banner("Enter a snapshot ID before triggering rollback.".into());
+            ui.set_status_banner("Select a snapshot before triggering rollback.".into());
             return;
         }
         let dry = ui.get_dry_run_mode();
@@ -568,19 +640,22 @@ fn run_gui(dry_run: bool) -> Result<()> {
 #[cfg(feature = "gui")]
 fn refresh_snapshots(ui: &UpdaterWindow, cfg: &UpdaterConfig) {
     let snaps = btrfs::list_snapshots(&cfg.snapshots_dir).unwrap_or_default();
-    if snaps.is_empty() {
-        ui.set_snapshot_list(
-            "No snapshots in /.snapshots yet. First upgrade will create one automatically.".into(),
-        );
-    } else {
-        if ui.get_rollback_target().is_empty() {
-            ui.set_rollback_target(snaps[0].id.clone().into());
-        }
-        let text = snaps
-            .iter()
-            .map(|s| format!("• {} [{:?}]", s.id, s.kind))
-            .collect::<Vec<_>>()
-            .join("\n");
-        ui.set_snapshot_list(text.into());
-    }
+    let items: Vec<SnapshotItem> = snaps
+        .iter()
+        .map(|s| SnapshotItem {
+            id: s.id.clone().into(),
+            kind: match s.kind {
+                SnapshotKind::PreUpgrade => "PRE-UPGRADE".into(),
+                SnapshotKind::PostUpgrade => "POST-UPGRADE".into(),
+                SnapshotKind::Manual => "MANUAL".into(),
+                SnapshotKind::PreRollback => "PRE-ROLLBACK".into(),
+            },
+            detail: format!(
+                "Read-only Btrfs snapshot at {} • Limine bootable",
+                s.path.display()
+            )
+            .into(),
+        })
+        .collect();
+    ui.set_snapshots(slint::ModelRc::new(slint::VecModel::from(items)));
 }

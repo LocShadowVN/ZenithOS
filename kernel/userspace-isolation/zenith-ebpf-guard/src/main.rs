@@ -57,6 +57,13 @@ struct Cli {
 enum Commands {
     /// Inspect kernel BTF, BPF LSM, BPF FS, ublk, and /dev/zenith_guard readiness.
     Audit,
+    /// Inspect currently pinned Aya LSM hooks and BPF maps in bpffs.
+    Status {
+        #[arg(long, default_value = "/sys/fs/bpf/zenith")]
+        pin_dir: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
     /// Print default ZenithOS eBPF isolation policy manifest (TOML).
     DefaultPolicy,
     /// Compile a TOML policy into the Ring 0 BPF map ABI payload (JSON summary).
@@ -505,6 +512,48 @@ fn main() -> Result<()> {
                 yes_no(caps.ebpf_object_installed)
             );
         }
+        Commands::Status { pin_dir, json } => {
+            let caps = VerifierCapabilities::probe();
+            let mut hooks = Vec::new();
+            let mut maps = Vec::new();
+            if let Ok(entries) = fs::read_dir(&pin_dir) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    if let Some(hook) = name.strip_prefix("link_") {
+                        hooks.push(hook.to_string());
+                    } else {
+                        maps.push(name);
+                    }
+                }
+            }
+            hooks.sort();
+            maps.sort();
+            if json {
+                let payload = serde_json::json!({
+                    "pin_dir": pin_dir.display().to_string(),
+                    "bpf_lsm_enabled": caps.bpf_lsm_enabled,
+                    "bpf_fs_mounted": caps.bpf_fs_mounted,
+                    "btf_vmlinux": caps.btf_vmlinux,
+                    "active": !hooks.is_empty(),
+                    "pinned_hooks": hooks,
+                    "pinned_maps": maps,
+                });
+                println!("{}", serde_json::to_string_pretty(&payload)?);
+            } else {
+                println!("=== ZenithOS Live Aya eBPF LSM Status ===");
+                println!("  Pin directory : {}", pin_dir.display());
+                println!(
+                    "  State         : {}",
+                    if hooks.is_empty() {
+                        "INACTIVE"
+                    } else {
+                        "ACTIVE"
+                    }
+                );
+                println!("  Pinned hooks  : {} ({})", hooks.len(), hooks.join(", "));
+                println!("  Pinned maps   : {} ({})", maps.len(), maps.join(", "));
+            }
+        }
         Commands::DefaultPolicy => {
             let policy = IsolationPolicy::default();
             println!("{}", toml::to_string_pretty(&policy)?);
@@ -605,7 +654,14 @@ fn main() -> Result<()> {
                 return Ok(());
             }
 
-            let caps = VerifierCapabilities::probe();
+            let mut caps = VerifierCapabilities::probe();
+            if !caps.bpf_fs_mounted {
+                let _ = fs::create_dir_all("/sys/fs/bpf");
+                let _ = std::process::Command::new("mount")
+                    .args(["-t", "bpf", "bpffs", "/sys/fs/bpf"])
+                    .status();
+                caps = VerifierCapabilities::probe();
+            }
             if !caps.btf_vmlinux || !caps.bpf_lsm_enabled || !caps.bpf_fs_mounted {
                 eprintln!(
                     "[zenith-ebpf-guard] kernel lacks BTF/BPF-LSM/bpffs (btf={}, lsm={}, bpffs={}); skipping live attach.",

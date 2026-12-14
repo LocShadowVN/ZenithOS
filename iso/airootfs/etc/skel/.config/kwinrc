@@ -4,8 +4,8 @@ AnimationSpeed=3
 LatencyPolicy=Low
 
 [Effect-blur]
-BlurStrength=7
-NoiseStrength=2
+BlurStrength=6
+NoiseStrength=1
 
 [Effect-overview]
 BorderActivate=9
@@ -25,8 +25,8 @@ FocusPolicy=ClickToFocus
 Placement=Centered
 
 [org.kde.kdecoration2]
-BorderSize=Tiny
-ButtonsOnLeft=M
+BorderSize=None
+ButtonsOnLeft=
 ButtonsOnRight=IAX
 library=org.kde.breeze
 theme=Breeze

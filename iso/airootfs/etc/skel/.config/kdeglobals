@@ -15,4 +15,4 @@ Theme=breeze-dark
 [KDE]
 LookAndFeelPackage=org.zenithos.obsidian.desktop
 SingleClick=false
-widgetStyle=kvantum-dark
+widgetStyle=Breeze

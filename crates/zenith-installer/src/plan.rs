@@ -19,6 +19,14 @@ use zenith_core::sysctl::{
 };
 use zenith_core::{Result, ZenithError};
 
+fn default_locale() -> String {
+    "en_US.UTF-8".to_string()
+}
+
+fn default_keymap() -> String {
+    "us".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InstallConfig {
     pub disk: String,
@@ -32,6 +40,10 @@ pub struct InstallConfig {
     pub username: String,
     pub password: String,
     pub timezone: String,
+    #[serde(default = "default_locale")]
+    pub locale: String,
+    #[serde(default = "default_keymap")]
+    pub keyboard_layout: String,
     pub enable_luks: bool,
     pub luks_passphrase: String,
     pub enable_secure_boot: bool,
@@ -96,6 +108,32 @@ impl InstallConfig {
             return Err(ZenithError::InvalidConfig(format!(
                 "invalid timezone `{}` (expected e.g. `Asia/Ho_Chi_Minh`)",
                 self.timezone
+            )));
+        }
+
+        if self.locale.is_empty()
+            || self.locale.len() > 32
+            || !self
+                .locale
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        {
+            return Err(ZenithError::InvalidConfig(format!(
+                "invalid locale `{}` (expected e.g. `en_US.UTF-8`)",
+                self.locale
+            )));
+        }
+
+        if self.keyboard_layout.is_empty()
+            || self.keyboard_layout.len() > 24
+            || !self
+                .keyboard_layout
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+        {
+            return Err(ZenithError::InvalidConfig(format!(
+                "invalid keyboard layout `{}` (expected e.g. `us`, `vn`, `de`)",
+                self.keyboard_layout
             )));
         }
 
@@ -527,18 +565,30 @@ impl InstallPlan {
             format!("{}\n", cfg.hostname),
             0o644,
         );
+        let locale_gen_content = if cfg.locale == "en_US.UTF-8" {
+            "en_US.UTF-8 UTF-8\n".to_string()
+        } else {
+            format!("en_US.UTF-8 UTF-8\n{} UTF-8\n", cfg.locale)
+        };
         push_file(
             "System Config",
-            "Enable en_US.UTF-8 locale",
+            &format!("Enable {} locale", cfg.locale),
             "/mnt/etc/locale.gen",
-            "en_US.UTF-8 UTF-8\n".into(),
+            locale_gen_content,
             0o644,
         );
         push_file(
             "System Config",
             "Write /etc/locale.conf",
             "/mnt/etc/locale.conf",
-            "LANG=en_US.UTF-8\n".into(),
+            format!("LANG={}\n", cfg.locale),
+            0o644,
+        );
+        push_file(
+            "System Config",
+            "Write /etc/vconsole.conf keyboard layout",
+            "/mnt/etc/vconsole.conf",
+            format!("KEYMAP={}\n", cfg.keyboard_layout),
             0o644,
         );
         push_file(
@@ -1128,6 +1178,8 @@ mod tests {
             username: "loc".into(),
             password: "strongpassword".into(),
             timezone: "Asia/Ho_Chi_Minh".into(),
+            locale: "en_US.UTF-8".into(),
+            keyboard_layout: "us".into(),
             enable_luks: true,
             luks_passphrase: "zenith-luks-secret".into(),
             enable_secure_boot: true,

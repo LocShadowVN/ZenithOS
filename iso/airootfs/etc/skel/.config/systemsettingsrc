@@ -1,0 +1,7 @@
+[Main]
+ActiveView=systemsettings_sidebar_mode
+ShowToolTips=true
+
+[systemsettings_sidebar_mode]
+HighlightNonDefaultSettings=true
+ShowIntroPage=false

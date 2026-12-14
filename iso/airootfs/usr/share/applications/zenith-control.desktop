@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Control Center
-Comment=Hybrid Rust Kernel Isolation Telemetry, sched_ext & Hardware Profiles
+Comment=Hybrid Rust Kernel Isolation, sched_ext & Hardware Control Center
 Exec=/usr/bin/zenith-control
-Icon=preferences-system-performance
+Icon=zenith-control
+StartupWMClass=zenith-control
 Terminal=false
 Categories=System;Settings;
 Keywords=rust;isolation;hardware;sched_ext;btrfs;
